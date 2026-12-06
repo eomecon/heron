@@ -1,0 +1,107 @@
+package msg
+
+import "testing"
+
+func TestNewMessageKeepsExtraNested(t *testing.T) {
+	m := NewMessage("assistant", "hi", map[string]any{"cost": 0.5})
+	if _, ok := m["cost"]; ok {
+		t.Fatal("extra leaked to the top level")
+	}
+	e, ok := m["extra"].(map[string]any)
+	if !ok {
+		t.Fatal("extra was not a nested map")
+	}
+	if e["cost"] != 0.5 {
+		t.Fatalf("cost = %v", e["cost"])
+	}
+}
+
+func TestNewMessageWithoutExtra(t *testing.T) {
+	m := NewMessage("user", "hi", nil)
+	if _, ok := m["extra"]; ok {
+		t.Fatal("an empty extra key was emitted")
+	}
+}
+
+func TestWithExtraIsCopyOnWrite(t *testing.T) {
+	orig := NewMessage("assistant", "hi", map[string]any{"cost": 1.0})
+	next := orig.WithExtra("submission", "done")
+	if _, ok := orig.Extra()["submission"]; ok {
+		t.Fatal("WithExtra mutated the original message")
+	}
+	if next.Extra()["submission"] != "done" {
+		t.Fatalf("submission = %v", next.Extra()["submission"])
+	}
+	if next.Extra()["cost"] != 1.0 {
+		t.Fatal("WithExtra dropped an existing extra key")
+	}
+}
+
+func TestExtraOnMissingKey(t *testing.T) {
+	m := Message{"role": "user"}
+	if m.Extra() == nil {
+		t.Fatal("Extra() returned nil")
+	}
+	if m.ExtraFloat("cost") != 0 {
+		t.Fatal("ExtraFloat on a missing key was not zero")
+	}
+}
+
+func TestContentString(t *testing.T) {
+	cases := []struct {
+		content any
+		want    string
+	}{
+		{"plain", "plain"},
+		{nil, ""},
+		{map[string]any{"a": 1}, `{"a":1}`},
+	}
+	for _, c := range cases {
+		m := NewMessage("assistant", c.content, nil)
+		if got := m.ContentString(); got != c.want {
+			t.Fatalf("content %v: got %q, want %q", c.content, got, c.want)
+		}
+	}
+}
+
+func TestWireStripsExtra(t *testing.T) {
+	m := NewMessage("assistant", "hi", map[string]any{"cost": 1.0})
+	m["tool_calls"] = []any{map[string]any{"id": "c1"}}
+	wire := m.Wire()
+
+	if _, ok := wire["extra"]; ok {
+		t.Fatal("Wire kept extra")
+	}
+	if _, ok := wire["tool_calls"]; !ok {
+		t.Fatal("Wire dropped tool_calls")
+	}
+	if _, ok := m["extra"]; !ok {
+		t.Fatal("Wire mutated the original")
+	}
+}
+
+func TestWireAll(t *testing.T) {
+	msgs := []Message{
+		NewMessage("system", "a", nil),
+		NewMessage("user", "b", map[string]any{"x": 1}),
+	}
+	wire := WireAll(msgs)
+	if len(wire) != 2 {
+		t.Fatalf("len = %d", len(wire))
+	}
+	for m in wire {
+		if _, ok := m["extra"]; ok {
+			t.Fatal("WireAll kept extra")
+		}
+	}
+}
+
+func TestRole(t *testing.T) {
+	if NewMessage("tool", "", nil).Role() != "tool" {
+		t.Fatal("role was not read back")
+	}
+	empty := Message{}
+	if empty.Role() != "" {
+		t.Fatal("missing role did not yield an empty string")
+	}
+}

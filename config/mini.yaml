@@ -1,0 +1,39 @@
+# heron default config: DeepSeek via the OpenAI-compatible endpoint.
+# Copy to config/local.yaml and edit; later -c files win.
+
+agent:
+  step_limit: 0            # 0 = unlimited
+  cost_limit: 3.0          # stop once spend exceeds this (USD)
+  wall_time_limit_seconds: 0
+  max_consecutive_format_errors: 3
+  mode: confirm            # human | confirm | yolo
+  confirm_exit: true
+  whitelist_actions:
+    - "ls"
+    - "cat *"
+    - "git status"
+    - "git diff*"
+    - "pwd"
+  output_path: ""
+
+model:
+  name: deepseek-chat
+  base_url: https://api.deepseek.com
+  api_key_env: DEEPSEEK_API_KEY
+  temperature: 0.0
+  max_tokens: 0
+  timeout_secs: 180
+  max_retries: 2
+  # USD per 1M tokens, used for the cost limit.
+  price_input: 0.27
+  price_output: 1.10
+
+environment:
+  cwd: ""
+  timeout: 30
+  env:
+    PAGER: cat
+    MANPAGER: cat
+    LESS: -R
+    GIT_PAGER: cat
+    TQDM_DISABLE: "1"

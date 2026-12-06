@@ -16,7 +16,7 @@ xgo run .                                  # 这次正常
 
 ## 2. 已知坑
 
-**`gopkg.in/yaml.v3` 在 xgo v1.8 下无法加载。**
+### 2.1 `gopkg.in/yaml.v3` 无法加载
 
 ```
 main.xgo:5:2: go: gopkg.in/check.v1@...: missing go.sum entry for go.mod file
@@ -27,6 +27,69 @@ go.sum 里已经写了 check.v1 的两行也没用；`GOFLAGS=-mod=mod` 会让�
 
 结论：**YAML 用 goccy，不用 yaml.v3。** 依赖总数控制在 stdlib + goccy。
 
+### 2.2 `xgo_autogen.go` 是缓存，改结构必删
+
+改了 `.xgo` 里的 struct 字段后，`xgo build` 会继续用旧的 autogen，报出一堆误导性错误（字段已删仍说 `undefined`，或字段名已改仍认旧的）。
+
+```bash
+find . -name xgo_autogen.go -delete && xgo build ./...
+```
+
+这条踩了三次，必须当成固定动作。
+
+### 2.3 `xgo go build ./...` 参数错位
+
+```
+open /src/build: no such file or directory
+```
+
+`xgo go build` 把 `build` 当包路径。全量检查用 `xgo go ./...`，出产物用 `xgo build -o out .`。
+
+### 2.4 cobra Classfile 的 `flag:` 只认四种类型
+
+`xcmd/classfile.go` 的 `handleFlags` 只处理 `bool / string / int / float64`：
+
+```
+unsupported flag type `main.multiFlag` for field `Cfg`
+```
+
+`[]string` 字段（可重复的 `-c`）会在启动时 panic。需要重复参数时用普通 `.xgo` + `flag.Var` 实现 `flag.Value`，那套完全正常（实测 `-c a.yaml -c b.yaml` 两次都收到）。
+
+### 2.5 原始字符串里的 `${...}` 无法转义
+
+```xgo
+a := `x \${1+1} y`   // 输出 x \2 y —— 反斜杠留下了，插值照样发生
+```
+
+编译器先在原始字符串里插值、再处理转义，所以模板里的 `${task}` 会被当表达式，报 `undefined: task`。**prompt 模板占位符改用 `{{key}}`**，渲染器同时接受两种写法。
+
+### 2.6 切片字面量的类型推断
+
+`out := []` 推断为 `[]any`，返回 `[]string` 或 `[]map[string]any` 时报：
+
+```
+cannot use out (type []interface{}) as type []map[string]interface{}
+```
+
+需要具体元素类型时写 `make([]T, 0, n)`。
+
+### 2.7 同目录多文件的 `main`
+
+每个 `.xgo` 的顶层语句都生成一个 `func main()`，同包放两个含顶层语句的文件会 `main redeclared`。函数定义可拆文件，顶层语句只能一个文件有。
+
+### 2.8 测试文件名与 `-run`
+
+`*_test.xgo` 正常参与 `xgo test`。但 `xgo test ./pkg -run TestX` 会把 `-run` 当包路径（`open /src/-run`），过滤只能用 `go test` 或拆文件。
+
+### 2.9 Domain Text 的导入路径
+
+```xgo
+import "github.com/goplus/xgo/encoding/json"
+```
+
+写 `import "json"` 会报 `package json is not in std`。Domain Text 编成 `json.New(...)`，包内必须有 `func New(string)`。
+
+
 ## 3. 已验证可用（探针实跑输出）
 
 ```
@@ -35,23 +98,56 @@ go.sum 里已经写了 check.v1 的两行也没用；`GOFLAGS=-mod=mod` 会让�
 [loop] submitted after 2 calls, cost≈$0.000330
 ```
 
+### 3.1 语言层
+
+| 能力 | 写法 | 备注 |
+|---|---|---|
+| 结构体字面量 | `Point{X: 1, Y: 2}` | 字段名可省 |
+| 极简字面量 | `[1, 2, 3]` / `{"k": 1}` | 目标类型明确时可用；`[]` / `{}` 推断为 any 系 |
+| 错误传播 | `v := f()!` | 失败即 panic |
+| 错误返回 | `v := f()?` | 失败时把 error 交给调用者 |
+| 默认值 | `v := f() ?: 0` | 失败取默认值 |
+| 迭代 | `for v in xs` / `for k, v in m` / `for i in :n` | 单变量绑值 |
+| 字符串插值 | `"a=${x} b=${y}"` | 双引号与反引号都支持 |
+| 具名接口 | `type Model interface { Query(...) }` | 与 Go 一致 |
+| 嵌入结构体 | `type Submitted struct { *InterruptAgentFlow }` | 配合 `errors.As` 正常 |
+| map 别名 + 方法 | `type Message map[string]any` | 方法可写在别名上，`m["k"]` 直接可用 |
+| 可选参数 | `func f(name string, suffix string?)` | 省略取零值，非零默认值自己判断 |
+
+### 3.2 运行时层
+
 | 能力 | 验证方式 |
 |---|---|
-| YAML 配置解析 | goccy/go-yaml v1.19.2，嵌套 struct 与 `map[string]any` |
-| bash 执行 + 退出码 | `exec.CommandContext("bash","-c",cmd)`，`exit 3` 取到 3 |
-| 超时 | `context.WithTimeout` 包住 exec |
-| OpenAI 兼容请求 | JSON 请求体（`model` / `messages` / `tools`）序列化 |
-| tool_calls 解析 | 假服务返回 `tool_calls[].function.arguments`，反序列化取 `command` |
-| 观察消息回灌 | `{"returncode":3,"output":"hello"}` 拼装后追加 messages |
-| 提交识别 | 输出包含 `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` 即结束 |
-| 成本累计 | 读 `usage.prompt_tokens/completion_tokens` 累加 |
+| YAML 配置解析 | goccy/go-yaml v1.19.2，嵌套 struct + `yaml.Strict()` 拒未知字段 |
+| bash 执行 + 退出码 | `exec.CommandContext("bash","-c",cmd)`，`exit 3` → 3 |
+| 超时 + 组杀 | `cmd.Cancel` + `syscall.Kill(-pid, SIGKILL)`，子进程不残留 |
+| 环境变量合并 | 自建 key 索引覆盖 `os.Environ()`，重复 key 不叠加 |
+| OpenAI 兼容请求 | JSON 请求体（`model`/`messages`/`tools`）序列化 |
+| tool_calls 解析 | 假服务返回 `tool_calls[].function.arguments`，二次解析取 `command` |
+| 观察消息回灌 | 头尾各 5000 字符截断，`elided_chars` 记录省略量 |
+| 提交识别 | 首行为 `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` 且退出码 0 |
+| 成本累计 | 读 `usage.prompt_tokens/completion_tokens` 按单价累加 |
+| 重试 | 429 / 5xx 退避重试，401 直接失败 |
+| `httptest` | 假 provider 起本地服务，`xgo test` 里驱动整个循环 |
+
+### 3.3 Domain Text
+
+```xgo
+import "github.com/goplus/xgo/encoding/json"
+
+tool := json`{"function": {"name": "bash"}}`!
+echo tool.function.name   // bash
+```
+
+静态文本用 `!`（失败即 panic）。注意导入路径见 2.9。
 
 ## 4. 尚未验证
 
 - SSE 流式响应（`text/event-stream` 逐行解析）——stdlib 能做，没写探针。
 - `httptest` 之外的真实 provider 联调（需要 key）。
-- 长输出截断的性能（5000 + 5000 字符切片无风险）。
-- XGo 语法糖（`!` 错误传播、`=>` lambda、字符串插值）在正式代码里的实际收益，探针只用了基础语法。
+- 长输出截断的性能（10000 字符头尾切片无风险）。
+- cobra Classfile 作为 heron 入口（受 2.4 限制，目前用普通 `.xgo`）。
+- yap / ydb / spx：本仓库用不到。
 
 ## 5. 附录：探针源码
 

@@ -2,7 +2,7 @@
 
 基线：[mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent) `main` = v2.4.6。
 依据：`docs/advanced/v2_migration.md` 与 `src/minisweagent/{agents,models,environments,exceptions}.py`。
-验证：`docs/xgo-notes.md` 里的探针已在 xgo v1.8.0 上实跑通过。
+验证：`docs/xgo-notes.md` 的探针与 `xgo test ./internal/...` 全部在 xgo v1.8.0 上实跑通过。
 
 ## 1. 上游 v2 的结构
 
@@ -26,62 +26,82 @@ Agent ──query(messages)──▶ Model ──▶ 传输(chat/completions | r
 
 ```
 heron/
-├── main.xgo            # CLI：heron "task"、-c 叠加、点号覆盖
-├── agent.xgo           # 循环、限额、cost、save
-├── agent_interactive.xgo  # human / confirm / yolo
-├── model_openai.xgo    # chat/completions + tools=[bash]
-├── action_toolcall.xgo # BASH_TOOL schema、解析、错误文案
-├── action_text.xgo     # mswea_bash_command 正则（M4）
-├── env_local.xgo       # exec.CommandContext + 超时 + 输出截断
-├── errors.xgo          # InterruptAgentFlow 家族 → sentinel + errors.As
-├── config.xgo          # goccy/go-yaml + text/template
-└── config/*.yaml       # 从上游迁移
+├── main.xgo                    # CLI：任务、-c 叠加、-o 点号覆盖、-mode
+├── go.mod
+├── config/
+│   └── mini.yaml               # 默认配置（DeepSeek / OpenAI 兼容）
+├── docs/
+│   ├── plan.md
+│   └── xgo-notes.md
+└── internal/
+    ├── msg/msg.xgo             # Message = map[string]any，extra 隔离，Wire() 剥离
+    ├── flow/flow.xgo           # InterruptAgentFlow 家族 → 类型断言取 messages
+    ├── action/action.xgo       # BASH_TOOL schema、toolcall 解析、观察消息截断
+    ├── model/chat.xgo          # chat/completions + tools=[bash]，cost，重试
+    ├── env/env.xgo             # exec + 超时 + 组杀 + 输出合并 + 提交识别
+    ├── config/config.xgo       # goccy/go-yaml 严格解析 + 点号覆盖
+    ├── prompt/prompt.xgo       # 系统 / 实例 / 格式错误模板
+    └── agent/agent.xgo         # 循环、限额、format error 计数、确认钩子、轨迹
 ```
 
 v2 的 protocol 基本等于 Go 的 interface：
 
 ```go
 type Model interface {
-    Query(messages []Message) (Message, error)
-    FormatMessage(role, content string, extra map[string]any) Message
-    FormatObservationMessages(action Message, outputs []map[string]any, vars Vars) []Message
+    Query(msgs []msg.Message) (msg.Message, error)
+    Name() string
+    TemplateVars() map[string]any
     Serialize() map[string]any
-    TemplateVars() Vars
 }
 
 type Environment interface {
-    Execute(action map[string]any, cwd string) (map[string]any, error)
+    Execute(action map[string]any) env.Output
+    TemplateVars() map[string]any
     Serialize() map[string]any
-    TemplateVars() Vars
 }
 ```
 
 | 上游 v2 | 本仓库 |
 |---|---|
-| `agents/default.py` | `agent.xgo` |
-| `agents/interactive.py` | `agent_interactive.xgo` |
-| `models/litellm_model.py` | `model_openai.xgo` |
-| `models/utils/actions_toolcall.py` | `action_toolcall.xgo` |
-| `models/litellm_textbased_model.py` | `action_text.xgo` |
-| `models/litellm_response_model.py` | `model_responses.xgo`（M4） |
-| `environments/local.py` | `env_local.xgo` |
-| `exceptions.py` | `errors.xgo` |
-| jinja2 模板 | text/template + `tojson` / `head` / `tail` 自定义函数 |
-| typer CLI | flag |
+| `agents/default.py` | `internal/agent/agent.xgo` |
+| `agents/interactive.py` | `internal/agent/agent.xgo` 的 `Confirm` / `OnExitAsk` 钩子 |
+| `models/litellm_model.py` | `internal/model/chat.xgo` |
+| `models/utils/actions_toolcall.py` | `internal/action/action.xgo` |
+| `models/litellm_textbased_model.py` | 未实现（M4） |
+| `models/litellm_response_model.py` | 未实现（M4） |
+| `environments/local.py` | `internal/env/env.xgo` |
+| `exceptions.py` | `internal/flow/flow.xgo` |
+| jinja2 模板 | 自写渲染器，`{{key}}` 与 `${key}` 都接受 |
+| typer CLI | `flag` + `flag.Var` |
 
-jinja2 是唯一无法机械照搬的部分：上游模板用了 `tojson`、`output.output[:5000]` 切片、`{%- if -%}`，模板文本需要重写一遍。
+两处有意的偏离：
+
+1. **入口不是 cobra Classfile。** `xcmd` 的 `flag:` 只认 bool/string/int/float64，可重复的 `-c`（`[]string`）会让它启动即 panic。改用普通 `.xgo` + `flag.Var`，行为一致且不受限。详见 `docs/xgo-notes.md` 2.4。
+2. **模板用 `{{key}}`。** XGo 在原始字符串里先插值再转义，`${task}` 无法写成字面量，会被当表达式报 `undefined: task`。渲染器两种都认，YAML 里写哪种都行。详见 2.5。
+
+jinja2 仍是唯一无法机械照搬的部分：上游模板用了 `tojson`、`output.output[:5000]` 切片、`{%- if -%}`。这里的做法是把截断和 JSON 转义放进代码（`action.observationText`），模板只负责静态文案。
 
 ## 3. 里程碑
 
-- **M1 骨架**：Model(openai + toolcall) / Env(local) / Agent(循环 + 限额 + cost) / 轨迹 JSON。探针已覆盖其中 80%。
-- **M2 对齐 v2 语义**：`RepeatedFormatError` 计数、sentinel 家族、5000 + 5000 头尾截断、`get_template_vars` 合并顺序。
-- **M3 CLI 与交互**：`-c` 多配置叠加、点号覆盖、human / confirm / yolo、`whitelist_actions`。
+- **M1 骨架（已完成）**：Model(openai + toolcall) / Env(local) / Agent(循环 + 限额 + cost) / 轨迹 JSON。
+- **M2 对齐 v2 语义（已完成）**：`RepeatedFormatError` 计数、错误家族、5000 + 5000 头尾截断、模板变量合并顺序、格式错误时丢弃坏消息只留纠正文案。
+- **M3 CLI 与交互（部分完成）**：`-c` 多配置叠加、`-o` 点号覆盖、confirm / yolo、`whitelist_actions`、`confirm_exit` 已通；`human` 模式待做。
 - **M4 扩展**：textbased 动作协议、Responses API、docker 环境、SWE-bench 批量跑分。
 
-规模：核心 700–900 行；单二进制约 10MB；无 Python 运行时，不依赖 litellm。
+规模：核心约 1200 行 `.xgo`（含测试）；单二进制约 10.8MB；无 Python 运行时，不依赖 litellm。
 
-## 4. 待定
+## 4. 测试
+
+```bash
+find . -name xgo_autogen.go -delete   # 改过 struct 后必做
+xgo test ./internal/...
+```
+
+覆盖：动作解析（正常 / 无调用 / 未知工具 / 长输出截断）、循环（提交 / 重复格式错 / 步数上限 / 成本上限 / 确认拒绝 / 白名单）、环境（输出合并 / 超时 / 环境变量 / cwd / 提交识别）、配置（默认值 / 叠加 / 覆盖 / 非法输入 / 未知字段）、消息（extra 隔离 / 写时复制 / Wire 剥离）、模型（tool_calls / cost / 重试 / 401 不重试 / 坏 JSON / key 来源 / 序列化不含密钥）、错误家族。
+
+## 5. 待定
 
 1. 轨迹只保证 chat/completions 的 `content: str` + `extra` 形态（简单、可复用上游 inspector），还是一并兼容 Responses 端点的消息结构。
 2. provider 只做 OpenAI 兼容（DeepSeek / OpenRouter / vLLM 都通），还是也做 Anthropic 原生 messages（cache control）。
 3. 先做到 CLI 可用，还是先打通 SWE-bench 跑分闭环。
+4. `human` 模式：用户在 prompt 里直接敲命令，Agent 只执行、不查模型。

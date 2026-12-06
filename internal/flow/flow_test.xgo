@@ -1,0 +1,80 @@
+package flow
+
+import "testing"
+
+func TestSubmittedCarriesSubmission(t *testing.T) {
+	err := NewSubmitted("all done")
+	msgs := MessagesOf(err)
+	if len(msgs) != 1 {
+		t.Fatalf("len = %d", len(msgs))
+	}
+	if msgs[0]["role"] != "exit" {
+		t.Fatalf("role = %v", msgs[0]["role"])
+	}
+	e := msgs[0]["extra"].(map[string]any)
+	if e["exit_status"] != "Submitted" {
+		t.Fatalf("exit_status = %v", e["exit_status"])
+	}
+	if e["submission"] != "all done" {
+		t.Fatalf("submission = %v", e["submission"])
+	}
+	sub, ok := err.(*Submitted)
+	if !ok || sub.Submission != "all done" {
+		t.Fatalf("typed field missing: %#v", err)
+	}
+}
+
+func TestLimitsAndTimeExceeded(t *testing.T) {
+	limits := MessagesOf(NewLimitsExceeded("step limit 3 reached"))
+	if status(limits) != "LimitsExceeded" {
+		t.Fatalf("status = %q", status(limits))
+	}
+	timed := MessagesOf(NewTimeExceeded("wall 60s"))
+	if status(timed) != "TimeExceeded" {
+		t.Fatalf("status = %q", status(timed))
+	}
+}
+
+func TestInterruptsAreUserTurns(t *testing.T) {
+	for _, err := range []error{NewUserInterruption("nope"), NewFormatError("bad")} {
+		msgs := MessagesOf(err)
+		if msgs[0]["role"] != "user" {
+			t.Fatalf("%T role = %v, want user", err, msgs[0]["role"])
+		}
+		e := msgs[0]["extra"].(map[string]any)
+		if e["interrupt_type"] == nil {
+			t.Fatalf("%T did not record interrupt_type", err)
+		}
+	}
+}
+
+func TestIsFormatError(t *testing.T) {
+	if !IsFormatError(NewFormatError("x")) {
+		t.Fatal("FormatError was not recognized")
+	}
+	if IsFormatError(NewSubmitted("x")) {
+		t.Fatal("Submitted was mistaken for a format error")
+	}
+	if IsFormatError(errPlain{}) {
+		t.Fatal("a plain error was mistaken for a format error")
+	}
+}
+
+func TestMessagesOfPlainError(t *testing.T) {
+	if MessagesOf(errPlain{}) != nil {
+		t.Fatal("a plain error yielded messages")
+	}
+}
+
+type errPlain struct{}
+
+func (errPlain) Error() string { return "plain" }
+
+func status(msgs []map[string]any) string {
+	if len(msgs) == 0 {
+		return ""
+	}
+	e, _ := msgs[0]["extra"].(map[string]any)
+	s, _ := e["exit_status"].(string)
+	return s
+}
