@@ -2,7 +2,7 @@ package agent
 
 import "os"
 import stdjson "encoding/json"
-import "sort"
+import "regexp"
 import "strconv"
 import "strings"
 import "time"
@@ -376,26 +376,35 @@ func deepMerge(dst, src map[string]any) {
 	}
 }
 
-// render fills {{key}} and ${key} slots. Both forms are accepted because
-// XGo compiles ${...} inside raw strings, so templates may need {{...}}.
-// Unknown slots are left as-is so a typo is visible rather than silent.
+// render fills {{key}} and ${key} slots in a prompt template.
+// Both forms are accepted because XGo compiles ${...} inside raw strings, so
+// templates may need {{...}}.
+//
+// Substitution is SINGLE PASS: the replacement text is never rescanned. That
+// matters because a task body may legitimately contain {{...}} (code samples,
+// issue text) and a second pass would corrupt it.
 func render(tpl string, vars map[string]any) string {
 	if tpl == "" {
 		return ""
 	}
-	keys := make([]string, 0, len(vars))
-	for k, _ in vars {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	out := tpl
-	for _, k in keys {
-		v := toText(vars[k])
-		out = strings.ReplaceAll(out, "{{"+k+"}}", v)
-		out = strings.ReplaceAll(out, "${"+k+"}", v)
-	}
-	return out
+	return slotPattern.ReplaceAllStringFunc(tpl, func(slot string) string {
+		var key string
+		if strings.HasPrefix(slot, "{{") {
+			key = strings.TrimSuffix(strings.TrimPrefix(slot, "{{"), "}}")
+		} else {
+			key = strings.TrimSuffix(strings.TrimPrefix(slot, "${"), "}")
+		}
+		v, ok := vars[key]
+		if !ok {
+			// Unknown slots stay as-is so a typo is visible, not silently empty.
+			return slot
+		}
+		return toText(v)
+	})
 }
+
+// slotPattern matches both accepted placeholder forms.
+var slotPattern = regexp.MustCompile(`\{\{[A-Za-z0-9_.]+\}\}|\$\{[A-Za-z0-9_.]+\}`)
 
 func toText(v any) string {
 	switch t := v.(type) {

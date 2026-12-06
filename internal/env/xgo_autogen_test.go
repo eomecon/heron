@@ -6,6 +6,135 @@ import (
 	"testing"
 	"time"
 )
+//line internal/env/docker_test.xgo:6:1
+func TestDockerRequiresImage(t *testing.T) {
+//line internal/env/docker_test.xgo:7:1
+	if
+//line internal/env/docker_test.xgo:7:1
+	_, err := NewDocker(Docker{}); err == nil {
+//line internal/env/docker_test.xgo:8:1
+		t.Fatal("expected an error when no image is given")
+	}
+}
+//line internal/env/docker_test.xgo:12:1
+// TestDockerStartFailsCleanly covers the no-daemon case, which is the default
+// on a laptop without docker installed: it must return an error, not panic.
+func TestDockerStartFailsCleanly(t *testing.T) {
+//line internal/env/docker_test.xgo:15:1
+	_, err := NewDocker(Docker{Image: "nonexistent-image-heron-test:0"})
+//line internal/env/docker_test.xgo:16:1
+	if err == nil {
+//line internal/env/docker_test.xgo:17:1
+		t.Skip("docker daemon is reachable; skipping the failure-path assertion")
+	}
+//line internal/env/docker_test.xgo:19:1
+	if !contains(err.Error(), "docker run") {
+//line internal/env/docker_test.xgo:20:1
+		t.Fatalf("error = %q", err.Error())
+	}
+}
+//line internal/env/env_test.xgo:86:1
+func contains(s string, sub string) bool {
+//line internal/env/env_test.xgo:87:1
+	for
+//line internal/env/env_test.xgo:87:1
+	i, _xgo_end := 0, len(s)-len(sub)+1; i < _xgo_end;
+//line internal/env/env_test.xgo:87:1
+	i += 1 {
+//line internal/env/env_test.xgo:88:1
+		if s[i:i+len(sub)] == sub {
+//line internal/env/env_test.xgo:89:1
+			return true
+		}
+	}
+//line internal/env/env_test.xgo:92:1
+	return false
+}
+//line internal/env/docker_test.xgo:24:1
+func TestDockerExecuteWithoutContainer(t *testing.T) {
+//line internal/env/docker_test.xgo:26:1
+	d := &Docker{Cwd: "/", Timeout: time.Second}
+//line internal/env/docker_test.xgo:27:1
+	out := d.Execute(map[string]interface{}{"command": "echo hi"})
+//line internal/env/docker_test.xgo:28:1
+	if out.Returncode == 0 {
+//line internal/env/docker_test.xgo:29:1
+		t.Fatal("a command succeeded with no container")
+	}
+}
+//line internal/env/docker_test.xgo:33:1
+func TestDockerCloseIsIdempotent(t *testing.T) {
+//line internal/env/docker_test.xgo:34:1
+	d := &Docker{}
+//line internal/env/docker_test.xgo:35:1
+	d.Close()
+//line internal/env/docker_test.xgo:36:1
+	d.Close()
+}
+//line internal/env/docker_test.xgo:39:1
+func TestDockerTemplateVars(t *testing.T) {
+//line internal/env/docker_test.xgo:40:1
+	d := &Docker{Cwd: "/testbed"}
+//line internal/env/docker_test.xgo:41:1
+	v := d.TemplateVars()
+//line internal/env/docker_test.xgo:42:1
+	if v["cwd"] != "/testbed" {
+//line internal/env/docker_test.xgo:43:1
+		t.Fatalf("cwd = %v", v["cwd"])
+	}
+//line internal/env/docker_test.xgo:45:1
+	if v["system"] != "linux" {
+//line internal/env/docker_test.xgo:46:1
+		t.Fatalf("system = %v", v["system"])
+	}
+}
+//line internal/env/docker_test.xgo:50:1
+func TestDockerSerializeOmitsSecrets(t *testing.T) {
+//line internal/env/docker_test.xgo:51:1
+	d := &Docker{Image: "img:1", Cwd: "/testbed", Env: map[string]string{"PAGER": "cat"}}
+//line internal/env/docker_test.xgo:56:1
+	info := d.Serialize()["info"].(map[string]interface{})
+//line internal/env/docker_test.xgo:57:1
+	cfg := info["config"].(map[string]interface{})
+//line internal/env/docker_test.xgo:58:1
+	envCfg := cfg["environment"].(map[string]interface{})
+//line internal/env/docker_test.xgo:59:1
+	if envCfg["image"] != "img:1" {
+//line internal/env/docker_test.xgo:60:1
+		t.Fatalf("image = %v", envCfg["image"])
+	}
+//line internal/env/docker_test.xgo:62:1
+	if envCfg["cwd"] != "/testbed" {
+//line internal/env/docker_test.xgo:63:1
+		t.Fatalf("cwd = %v", envCfg["cwd"])
+	}
+}
+//line internal/env/docker_test.xgo:67:1
+func TestShortIDIsDistinct(t *testing.T) {
+//line internal/env/docker_test.xgo:68:1
+	seen := map[string]bool{}
+//line internal/env/docker_test.xgo:69:1
+	for
+//line internal/env/docker_test.xgo:69:1
+	i := 0; i < 50;
+//line internal/env/docker_test.xgo:69:1
+	i += 1 {
+//line internal/env/docker_test.xgo:70:1
+		id := shortID()
+//line internal/env/docker_test.xgo:71:1
+		if len(id) != 8 {
+//line internal/env/docker_test.xgo:72:1
+			t.Fatalf("id = %q", id)
+		}
+//line internal/env/docker_test.xgo:74:1
+		if seen[id] {
+//line internal/env/docker_test.xgo:75:1
+			t.Fatalf("duplicate id %q", id)
+		}
+//line internal/env/docker_test.xgo:77:1
+		seen[id] = true
+	}
+}
 //line internal/env/env_test.xgo:6:1
 func TestExecuteCapturesOutputAndCode(t *testing.T) {
 //line internal/env/env_test.xgo:7:1
@@ -27,23 +156,6 @@ func TestExecuteCapturesOutputAndCode(t *testing.T) {
 //line internal/env/env_test.xgo:17:1
 		t.Fatalf("unexpected exception_info: %s", out.ExceptionInfo)
 	}
-}
-//line internal/env/env_test.xgo:86:1
-func contains(s string, sub string) bool {
-//line internal/env/env_test.xgo:87:1
-	for
-//line internal/env/env_test.xgo:87:1
-	i, _xgo_end := 0, len(s)-len(sub)+1; i < _xgo_end;
-//line internal/env/env_test.xgo:87:1
-	i += 1 {
-//line internal/env/env_test.xgo:88:1
-		if s[i:i+len(sub)] == sub {
-//line internal/env/env_test.xgo:89:1
-			return true
-		}
-	}
-//line internal/env/env_test.xgo:92:1
-	return false
 }
 //line internal/env/env_test.xgo:21:1
 func TestExecuteTimeout(t *testing.T) {

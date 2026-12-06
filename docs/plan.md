@@ -28,8 +28,10 @@ Agent ──query(messages)──▶ Model ──▶ 传输(chat/completions | r
 heron/
 ├── main.xgo                    # CLI：任务、-c 叠加、-o 点号覆盖、-mode
 ├── go.mod
+├── bench.xgo                   # heron bench 子命令：批量跑分的 flag 与入口
 ├── config/
-│   └── mini.yaml               # 默认配置（DeepSeek / OpenAI 兼容）
+│   ├── mini.yaml               # 单任务默认配置
+│   └── swebench.yaml           # SWE-bench 批量配置（含实例字段模板）
 ├── docs/
 │   ├── plan.md
 │   └── xgo-notes.md
@@ -44,7 +46,11 @@ heron/
     ├── env/env.xgo             # exec + 超时 + 组杀 + 输出合并 + 提交识别
     ├── config/config.xgo       # goccy/go-yaml 严格解析 + 点号覆盖
     ├── prompt/prompt.xgo       # 系统 / 实例 / 格式错误模板
-    ├── agent/parser.xgo        # 动作协议接缝：toolcall / text 可替换
+    ├── agent/parser.xgo        # 动作协议接缝：toolcall / text / responses
+    ├── dataset/dataset.xgo     # SWE-bench 加载（本地 JSONL 或 HF datasets-server）、筛选切片
+    ├── env/docker.xgo          # 一容器一实例：docker run -d + 每条命令 docker exec
+    ├── bench/store.xgo         # preds.json 合并写、exit_status 统计、增量跳过
+    ├── bench/runner.xgo        # worker 池、逐实例隔离、panic 兜底
     └── agent/agent.xgo         # 循环、限额、format error 计数、确认钩子、轨迹
 ```
 
@@ -93,9 +99,9 @@ jinja2 仍是唯一无法机械照搬的部分：上游模板用了 `tojson`、`
 - **M1 骨架（已完成）**：Model(openai + toolcall) / Env(local) / Agent(循环 + 限额 + cost) / 轨迹 JSON。
 - **M2 对齐 v2 语义（已完成）**：`RepeatedFormatError` 计数、错误家族、5000 + 5000 头尾截断、模板变量合并顺序、格式错误时丢弃坏消息只留纠正文案。
 - **M3 CLI 与交互（已完成）**：`-c` 多配置叠加、`-o` 点号覆盖、human / confirm / yolo、`whitelist_actions`、`confirm_exit`。
-- **M4 扩展（进行中）**：textbased 动作协议（`-protocol text`）与 Responses API（`-protocol responses`）已完成；docker 环境、SWE-bench 批量跑分待做。
+- **M4 扩展（已完成）**：textbased 动作协议（`-protocol text`）、Responses API（`-protocol responses`）、docker 环境（`-env docker`）、SWE-bench 批量跑分（`heron bench`）。
 
-规模：核心约 1200 行 `.xgo`（含测试）；单二进制约 10.8MB；无 Python 运行时，不依赖 litellm。
+规模：约 4800 行 `.xgo`（含测试），104 个用例；单二进制约 11MB；无 Python 运行时，不依赖 litellm、datasets。
 
 ## 4. 测试
 
@@ -112,3 +118,4 @@ xgo test ./internal/...
 2. provider 只做 OpenAI 兼容（DeepSeek / OpenRouter / vLLM 都通），还是也做 Anthropic 原生 messages（cache control）。
 3. 先做到 CLI 可用，还是先打通 SWE-bench 跑分闭环。
 4. 流式响应：目前都是非流式，长任务的体感延迟靠超时兜底。
+5. 跑分闭环只做到「产出 preds.json」，官方 harness 的评测（应用 test_patch、跑 FAIL_TO_PASS）仍由上游脚本执行。

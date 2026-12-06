@@ -2,7 +2,7 @@
 
 mini-swe-agent v2 的 XGo 实现：一个 bash 工具，一个循环。
 
-状态：M1 / M2 / M3 完成，M4 部分完成（text 协议、Responses API 可用），可跑真实 provider。
+状态：M1–M4 完成。单任务、三种动作协议、两种传输、docker 沙箱、SWE-bench 批量跑分都已可用。
 
 ## 用法
 
@@ -90,3 +90,30 @@ xgo test ./internal/...
 
 - [实现计划](docs/plan.md)
 - [XGo 实测笔记](docs/xgo-notes.md)
+
+## 批量跑分
+
+```bash
+# 拉取 SWE-bench Lite 的前 5 条，在 docker 沙箱里跑
+export DEEPSEEK_API_KEY=...
+./heron bench -c config/swebench.yaml -subset lite -slice 0:5 -env docker -w 2 -out runs/lite
+
+# 先看会选哪些实例、配置是否对
+./heron bench -c config/swebench.yaml -subset lite -slice 0:5 -out /tmp/x -redo-existing -w 0
+```
+
+产物：
+
+```
+runs/lite/
+├── preds.json                       # SWE-bench harness 直接读的预测
+├── exit_statuses.json               # 每个结束状态的计数与实例列表
+└── <instance_id>/
+    └── <instance_id>.traj.json      # 单实例完整轨迹
+```
+
+`preds.json` 是累加写的：中途中断或分次跑，已完成的实例不会丢；重跑默认跳过已有预测，要重做加 `-redo-existing`。
+
+数据集来源支持三种：`-subset lite`（走 Hugging Face datasets-server，无需 Python）、`-subset ./inst.jsonl`（本地 JSONL）、`-subset ./inst.json`（JSON 数组）。实例字段（`instance_id`、`repo`、`base_commit`、`problem_statement` 等）可在配置模板里用 `{{field}}` 引用。
+
+`-env local` 会在本机直接执行，只适合验证流程；真正跑分需要 docker，且首次拉取镜像较慢（`pull_timeout` 默认 300 秒）。

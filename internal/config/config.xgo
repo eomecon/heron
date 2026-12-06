@@ -6,7 +6,6 @@ import "strconv"
 import "strings"
 
 import "github.com/goccy/go-yaml"
-import "heron/internal/env"
 import "heron/internal/model"
 
 // Agent is the loop budget and behavior knobs.
@@ -26,13 +25,25 @@ type Agent struct {
 	ActionPattern          string   `yaml:"action_pattern"`
 }
 
+// Environment is the YAML-facing transport for the sandbox.
+type Environment struct {
+	Class        string            `yaml:"environment_class"`
+	Cwd          string            `yaml:"cwd"`
+	Env          map[string]string `yaml:"env"`
+	ForwardEnv   []string          `yaml:"forward_env"`
+	Timeout      int               `yaml:"timeout"`
+	Interpreter  []string          `yaml:"interpreter"`
+	PullTimeout  int               `yaml:"pull_timeout"`
+	ContainerTTL string            `yaml:"container_timeout"`
+}
+
 // Config is the whole layered file: agent + model + environment.
 // Task and the format-error template ride along so -print-config can show them.
 type Config struct {
 	Task                string       `yaml:"task"`
 	Agent               Agent        `yaml:"agent"`
 	Model               model.Config `yaml:"model"`
-	Environment         env.Settings `yaml:"environment"`
+	Environment         Environment  `yaml:"environment"`
 }
 
 // Defaults returns the values used when a file omits them.
@@ -54,8 +65,10 @@ func Defaults() Config {
 			TimeoutSecs: 180,
 			MaxRetries:  2,
 		},
-		Environment: env.Settings{
-			Timeout: 30,
+		Environment: Environment{
+			Class:       "local",
+			Timeout:     30,
+			PullTimeout: 300,
 		},
 	}
 }
@@ -160,6 +173,14 @@ func applyOverride(cfg *Config, ov string) error {
 		cfg.Environment.Timeout = n
 	case "environment.cwd":
 		cfg.Environment.Cwd = val
+	case "environment.environment_class":
+		cfg.Environment.Class = val
+	case "environment.pull_timeout":
+		n, e := strconv.Atoi(val)
+		if e != nil {
+			return errors.New("bad int for " + key + ": " + val)
+		}
+		cfg.Environment.PullTimeout = n
 	default:
 		return errors.New("unknown override key: " + key)
 	}

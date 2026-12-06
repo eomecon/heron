@@ -38,6 +38,12 @@ func (s *stringList) Set(v string) error {
 }
 
 func main() {
+	// A "bench" first argument switches to the batch runner, which has its own
+	// flag set. Keeping it a subcommand avoids two flag registries colliding.
+	if len(os.Args) > 1 && os.Args[1] == "bench" {
+		os.Exit(benchMain(os.Args[2:]))
+	}
+
 	flag.Var(&configPaths, "c", "config file (repeatable, later wins)")
 	flag.Var(&overrides, "o", "override key=value (repeatable)")
 	flag.StringVar(&task, "t", "", "task for the agent (default: first positional arg)")
@@ -88,6 +94,35 @@ func main() {
 		os.Exit(2)
 	}
 	run(cfg)
+}
+
+// benchMain parses its own flags, loads the config, then runs the batch.
+func benchMain(args []string) int {
+	name := filepath.Base(os.Args[0])
+	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help") {
+		benchHelp(name)
+		return 0
+	}
+	bf, err := parseBenchFlags(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "heron bench:", err)
+		benchHelp(name)
+		return 2
+	}
+
+	// Batch configs are the same YAML as single runs; the task template comes
+	// from the file, and per-instance fields are substituted at render time.
+	paths := bf.configPaths
+	if len(paths) == 0 {
+		paths = []string{"config/swebench.yaml"}
+	}
+	cfg, err := config.Load(paths, bf.overrides)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "heron bench:", err)
+		return 2
+	}
+	fillDefaults(&cfg)
+	return runBench(cfg, bf)
 }
 
 func taskOrDefault(flagTask string, args []string) string {

@@ -106,7 +106,26 @@ stripExtraMap(map[string]any(m))   // 显式转换，推荐
 
 JSON 反序列化出来的则是普通 `map[string]any`，所以同一个字段在内存里和重新加载后类型不同，接收侧要做双分支。
 
-### 2.11 Domain Text 的导入路径
+### 2.11 模板替换必须单遍
+
+```xgo
+for k, v in vars {
+    out = strings.ReplaceAll(out, "{{"+k+"}}", toText(v))
+}
+```
+
+逐 key 调用 `ReplaceAll` 是**多遍扫描**：前一个替换的结果会被后一个 key 再扫一次。数据是 SWE-bench 的 issue 正文，里面常有 `{{...}}` 形式的代码片段，会被误替换。
+
+改成 `regexp.ReplaceAllStringFunc` 一次扫描，替换文本不再回扫：
+
+```xgo
+var slotPattern = regexp.MustCompile(`\{\{[A-Za-z0-9_.]+\}\}|\$\{[A-Za-z0-9_.]+\}`)
+out := slotPattern.ReplaceAllStringFunc(tpl, func(slot string) string { ... })
+```
+
+未知 key 原样保留，让拼写错误可见而不是静默变空。
+
+### 2.12 Domain Text 的导入路径
 
 ```xgo
 import "github.com/goplus/xgo/encoding/json"
