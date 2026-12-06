@@ -2,7 +2,7 @@
 
 mini-swe-agent v2 的 XGo 实现：一个 bash 工具，一个循环。
 
-状态：M1 / M2 / M3 完成，M4 部分完成（text 协议可用），可跑真实 provider。
+状态：M1 / M2 / M3 完成，M4 部分完成（text 协议、Responses API 可用），可跑真实 provider。
 
 ## 用法
 
@@ -44,8 +44,11 @@ export DEEPSEEK_API_KEY=...
 |---|---|---|
 | `toolcall`（默认） | `-protocol toolcall` | 原生 function calling，模型返回 `tool_calls` |
 | `text` | `-protocol text` | 模型返回 ` ```mswea_bash_command ` 围栏块，正则抓取 |
+| `responses` | `-protocol responses` | OpenAI Responses API，`function_call` 项 + 扁平工具 schema |
 
 text 协议要求回复里**恰好一个**围栏块；零个或多个都算格式错误，会回灌纠正文案。自定义正则用 `-pattern` 或配置项 `agent.action_pattern`。
+
+`responses` 会自动切到 `/responses` 端点；也可用 `-o model.transport=responses` 单独指定传输，不动动作协议。两种传输共用同一套限额、观察截断和轨迹格式。
 
 ## 配置
 

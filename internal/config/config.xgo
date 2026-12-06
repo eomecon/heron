@@ -112,6 +112,8 @@ func applyOverride(cfg *Config, ov string) error {
 		cfg.Agent.Mode = val
 	case "agent.action_protocol":
 		cfg.Agent.ActionProtocol = val
+	case "model.transport":
+		cfg.Model.Transport = val
 	case "agent.action_pattern":
 		cfg.Agent.ActionPattern = val
 	case "agent.output_path":

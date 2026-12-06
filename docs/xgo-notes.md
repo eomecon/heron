@@ -87,7 +87,26 @@ cannot use out (type []interface{}) as type []map[string]interface{}
 
 human 模式下用户敲空行想退出时，若只抛 `UserInterruption`，程序会立刻再问一次，形成死循环（实测 `xgo test` 挂死 180s 才被打断）。正确做法是抛 `Submitted`，让 exit 消息落盘。
 
-### 2.10 Domain Text 的导入路径
+### 2.10 命名 map 类型的断言会失败
+
+```xgo
+type Message map[string]any
+m := Message{"role": "user"}
+
+_, ok := any(m).(map[string]any)   // ok == false
+```
+
+`Message` 是**命名类型**，不是 `map[string]any` 的别名，所以 `.(map[string]any)` 断言失败。实测后果：`FlattenMessages` 里 `stripExtraAny(m)` 静默返回原值，`extra` 被带进请求体，Responses 端点收到不认识的字段。
+
+两种写法都行：
+
+```xgo
+stripExtraMap(map[string]any(m))   // 显式转换，推荐
+```
+
+JSON 反序列化出来的则是普通 `map[string]any`，所以同一个字段在内存里和重新加载后类型不同，接收侧要做双分支。
+
+### 2.11 Domain Text 的导入路径
 
 ```xgo
 import "github.com/goplus/xgo/encoding/json"

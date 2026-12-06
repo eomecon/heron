@@ -42,7 +42,7 @@ func main() {
 	flag.Var(&overrides, "o", "override key=value (repeatable)")
 	flag.StringVar(&task, "t", "", "task for the agent (default: first positional arg)")
 	flag.StringVar(&mode, "mode", "", "human | confirm | yolo")
-	flag.StringVar(&protocol, "protocol", "", "action protocol: toolcall | text")
+	flag.StringVar(&protocol, "protocol", "", "action protocol: toolcall | text | responses")
 	flag.StringVar(&pattern, "pattern", "", "text protocol regex (default: fenced mswea_bash_command)")
 	flag.BoolVar(&printOnly, "print-config", false, "print the merged config and exit")
 	flag.Usage = usage
@@ -75,16 +75,17 @@ func main() {
 		os.Exit(2)
 	}
 	fillDefaults(&cfg)
+
+	// Printing the config runs nothing, so it must work without a terminal.
+	if printOnly {
+		printConfig(cfg)
+		return
+	}
 	// confirm mode means "ask before running anything". With no terminal there
 	// is nobody to ask, so refuse rather than silently executing commands.
 	if (cfg.Agent.Mode == "confirm" || cfg.Agent.Mode == "human") && !hasTTY() {
 		fmt.Fprintf(os.Stderr, "heron: mode=%s needs a terminal; use -mode yolo for unattended runs\n", cfg.Agent.Mode)
 		os.Exit(2)
-	}
-
-	if printOnly {
-		printConfig(cfg)
-		return
 	}
 	run(cfg)
 }
@@ -121,7 +122,7 @@ func fillDefaults(cfg *config.Config) {
 }
 
 func buildAgent(cfg config.Config) *agent.Agent {
-	mdl := model.NewChat(cfg.Model, os.Getenv)
+	mdl := newModel(cfg)
 	environment := env.NewLocal(cfg.Environment.Cwd, cfg.Environment.Env, time.Duration(cfg.Environment.Timeout)*time.Second)
 	a := agent.New(agent.Settings{
 		SystemTemplate:       cfg.Agent.SystemTemplate,
@@ -139,14 +140,7 @@ func buildAgent(cfg config.Config) *agent.Agent {
 		ActionPattern:        cfg.Agent.ActionPattern,
 	}, mdl, environment)
 
-	if cfg.Agent.ActionProtocol == "text" {
-		parser, err := agent.NewTextParser(cfg.Agent.ActionPattern)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "heron: bad action pattern:", err)
-			os.Exit(2)
-		}
-		a.Parser = parser
-	}
+	a.Parser = newParser(cfg)
 
 	a.OnMessage = printMessage
 	if cfg.Agent.Mode == "confirm" {
@@ -159,6 +153,40 @@ func buildAgent(cfg config.Config) *agent.Agent {
 		a.OnExitAsk = askNewTask
 	}
 	return a
+}
+
+// newModel picks the transport. The action protocol decides it by default:
+// "responses" needs the Responses API client, everything else is chat-shaped.
+func newModel(cfg config.Config) agent.Model {
+	// transport wins when set; otherwise the action protocol implies it, since
+	// function_call items only exist on the Responses API.
+	transport := cfg.Model.Transport
+	if transport == "" {
+		transport = "chat"
+		if cfg.Agent.ActionProtocol == "responses" {
+			transport = "responses"
+		}
+	}
+	if transport == "responses" {
+		return model.NewResponses(cfg.Model, os.Getenv)
+	}
+	return model.NewChat(cfg.Model, os.Getenv)
+}
+
+// newParser builds the action protocol, exiting on a bad regex.
+func newParser(cfg config.Config) agent.ActionParser {
+	switch cfg.Agent.ActionProtocol {
+	case "text":
+		parser, err := agent.NewTextParser(cfg.Agent.ActionPattern)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "heron: bad action pattern:", err)
+			os.Exit(2)
+		}
+		return parser
+	case "responses":
+		return agent.ResponsesParser{}
+	}
+	return agent.ToolcallParser{}
 }
 
 // askCommand prompts for a command in human mode. An empty line quits.
@@ -318,6 +346,7 @@ func printConfig(cfg config.Config) {
 	fmt.Printf("agent.mode: %s\n", cfg.Agent.Mode)
 	fmt.Printf("agent.output_path: %s\n", cfg.Agent.OutputPath)
 	fmt.Printf("agent.action_protocol: %s\n", cfg.Agent.ActionProtocol)
+	fmt.Printf("model.transport: %s\n", cfg.Model.Transport)
 	fmt.Printf("model.name: %s\n", cfg.Model.Name)
 	fmt.Printf("model.base_url: %s\n", cfg.Model.BaseURL)
 	fmt.Printf("model.api_key_env: %s\n", cfg.Model.APIKeyEnv)

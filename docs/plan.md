@@ -38,7 +38,9 @@ heron/
     ├── flow/flow.xgo           # InterruptAgentFlow 家族 → 类型断言取 messages
     ├── action/action.xgo       # BASH_TOOL schema、toolcall 解析、观察消息截断
     ├── action/text.xgo         # text 协议：正则抓 ```mswea_bash_command 块
+    ├── action/responses.xgo    # Responses API：扁平工具 schema、function_call 解析、input 展开
     ├── model/chat.xgo          # chat/completions + tools=[bash]，cost，重试
+    ├── model/responses.xgo     # /responses：input items、扁平 tools、usage 字段映射
     ├── env/env.xgo             # exec + 超时 + 组杀 + 输出合并 + 提交识别
     ├── config/config.xgo       # goccy/go-yaml 严格解析 + 点号覆盖
     ├── prompt/prompt.xgo       # 系统 / 实例 / 格式错误模板
@@ -71,16 +73,18 @@ type Environment interface {
 | `models/utils/actions_toolcall.py` | `internal/action/action.xgo` |
 | `models/litellm_textbased_model.py` | `internal/action/text.xgo` + `internal/agent/parser.xgo` |
 | `models/utils/actions_text.py` | `internal/action/text.xgo` |
-| `models/litellm_response_model.py` | 未实现（M4） |
+| `models/litellm_response_model.py` | `internal/model/responses.xgo` + `internal/action/responses.xgo` |
 | `environments/local.py` | `internal/env/env.xgo` |
 | `exceptions.py` | `internal/flow/flow.xgo` |
 | jinja2 模板 | 自写渲染器，`{{key}}` 与 `${key}` 都接受 |
 | typer CLI | `flag` + `flag.Var` |
 
-两处有意的偏离：
+三处有意的偏离：
 
 1. **入口不是 cobra Classfile。** `xcmd` 的 `flag:` 只认 bool/string/int/float64，可重复的 `-c`（`[]string`）会让它启动即 panic。改用普通 `.xgo` + `flag.Var`，行为一致且不受限。详见 `docs/xgo-notes.md` 2.4。
 2. **模板用 `{{key}}`。** XGo 在原始字符串里先插值再转义，`${task}` 无法写成字面量，会被当表达式报 `undefined: task`。渲染器两种都认，YAML 里写哪种都行。详见 2.5。
+
+3. **动作协议与传输分层。** 上游把协议解析写在 Model 里，这里抽成 `ActionParser` 接口（`Parse` / `Observe` / `ErrorMsg`），因为 Responses API 不仅解析不同，**观察消息和纠错消息的 JSON 形状也不同**（`function_call_output` 对 tool 消息，`{type:message, content:[{type:input_text}]}` 对用户回合）。协议决定形状，传输只管收发。
 
 jinja2 仍是唯一无法机械照搬的部分：上游模板用了 `tojson`、`output.output[:5000]` 切片、`{%- if -%}`。这里的做法是把截断和 JSON 转义放进代码（`action.observationText`），模板只负责静态文案。
 
@@ -89,7 +93,7 @@ jinja2 仍是唯一无法机械照搬的部分：上游模板用了 `tojson`、`
 - **M1 骨架（已完成）**：Model(openai + toolcall) / Env(local) / Agent(循环 + 限额 + cost) / 轨迹 JSON。
 - **M2 对齐 v2 语义（已完成）**：`RepeatedFormatError` 计数、错误家族、5000 + 5000 头尾截断、模板变量合并顺序、格式错误时丢弃坏消息只留纠正文案。
 - **M3 CLI 与交互（已完成）**：`-c` 多配置叠加、`-o` 点号覆盖、human / confirm / yolo、`whitelist_actions`、`confirm_exit`。
-- **M4 扩展（进行中）**：textbased 动作协议已完成（`-protocol text`）；Responses API、docker 环境、SWE-bench 批量跑分待做。
+- **M4 扩展（进行中）**：textbased 动作协议（`-protocol text`）与 Responses API（`-protocol responses`）已完成；docker 环境、SWE-bench 批量跑分待做。
 
 规模：核心约 1200 行 `.xgo`（含测试）；单二进制约 10.8MB；无 Python 运行时，不依赖 litellm。
 
@@ -107,4 +111,4 @@ xgo test ./internal/...
 1. 轨迹只保证 chat/completions 的 `content: str` + `extra` 形态（简单、可复用上游 inspector），还是一并兼容 Responses 端点的消息结构。
 2. provider 只做 OpenAI 兼容（DeepSeek / OpenRouter / vLLM 都通），还是也做 Anthropic 原生 messages（cache control）。
 3. 先做到 CLI 可用，还是先打通 SWE-bench 跑分闭环。
-4. Responses API（`litellm_response`）：消息结构不同，轨迹是否要一并兼容。
+4. 流式响应：目前都是非流式，长任务的体感延迟靠超时兜底。

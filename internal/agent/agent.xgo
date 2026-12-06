@@ -6,7 +6,6 @@ import "sort"
 import "strconv"
 import "strings"
 import "time"
-import "heron/internal/action"
 import "heron/internal/env"
 import "heron/internal/flow"
 import "heron/internal/model"
@@ -179,9 +178,9 @@ func (a *Agent) query() (msg.Message, error) {
 	actions, fmtErr := a.Parser.Parse(m)
 	if fmtErr != "" {
 		text := render(a.cfg.FormatErrorTemplate, map[string]any{"error": fmtErr})
-		interrupt := flow.NewFormatErrorWith(text)
-		flow.MessagesOf(interrupt)[0]["extra"].(map[string]any)["cost"] = m.ExtraFloat("cost")
-		return nil, interrupt
+		corrective := a.Parser.ErrorMsg(text)
+		corrective.Extra()["cost"] = m.ExtraFloat("cost")
+		return nil, flow.NewFormatErrorWithMsg(corrective)
 	}
 	m = m.WithExtra("actions", actions)
 	a.add(m)
@@ -208,7 +207,7 @@ func (a *Agent) executeActions(m msg.Message) error {
 	}
 	for act in actions {
 		out := a.Env.Execute(act)
-		obs := action.FormatObservation(act, map[string]any{
+		obs := a.Parser.Observe(act, map[string]any{
 			"output":         out.Output,
 			"returncode":     out.Returncode,
 			"exception_info": out.ExceptionInfo,

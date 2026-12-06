@@ -19,6 +19,9 @@ agent:
   output_path: ""
 
 model:
+  # transport: chat (default) | responses. Empty means it follows the action
+  # protocol: responses -> Responses API, anything else -> chat/completions.
+  transport: ""
   name: deepseek-chat
   base_url: https://api.deepseek.com
   api_key_env: DEEPSEEK_API_KEY

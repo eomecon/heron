@@ -2,7 +2,10 @@
 
 package action
 
-import "testing"
+import (
+	"heron/internal/msg"
+	"testing"
+)
 //line internal/action/action_test.xgo:5:1
 func TestParseOK(t *testing.T) {
 //line internal/action/action_test.xgo:6:1
@@ -99,6 +102,249 @@ func TestClipKeepsBothEnds(t *testing.T) {
 		t.Fatal("clip did not report elided_chars")
 	}
 }
+//line internal/action/responses_test.xgo:6:1
+func TestResponsesToolIsFlat(t *testing.T) {
+//line internal/action/responses_test.xgo:7:1
+	tool := ResponsesTool()
+//line internal/action/responses_test.xgo:8:1
+	if tool["type"] != "function" {
+//line internal/action/responses_test.xgo:9:1
+		t.Fatalf("type = %v", tool["type"])
+	}
+//line internal/action/responses_test.xgo:11:1
+	if tool["name"] != "bash" {
+//line internal/action/responses_test.xgo:12:1
+		t.Fatalf("name = %v", tool["name"])
+	}
+//line internal/action/responses_test.xgo:15:1
+	if
+//line internal/action/responses_test.xgo:15:1
+	_, ok := tool["function"]; ok {
+//line internal/action/responses_test.xgo:16:1
+		t.Fatal("the tool schema was not flattened")
+	}
+//line internal/action/responses_test.xgo:18:1
+	if
+//line internal/action/responses_test.xgo:18:1
+	_, ok := tool["parameters"]; !ok {
+//line internal/action/responses_test.xgo:19:1
+		t.Fatal("parameters missing")
+	}
+}
+//line internal/action/responses_test.xgo:23:1
+func TestParseResponsesOK(t *testing.T) {
+//line internal/action/responses_test.xgo:24:1
+	items := []map[string]interface{}{map[string]interface{}{"type": "message", "role": "assistant", "content": []interface{}{}}, map[string]interface{}{"type": "function_call", "call_id": "call_1", "name": "bash", "arguments": `{"command":"ls -la"}`}}
+//line internal/action/responses_test.xgo:28:1
+	actions, errMsg := ParseResponses(items)
+//line internal/action/responses_test.xgo:29:1
+	if errMsg != "" {
+//line internal/action/responses_test.xgo:30:1
+		t.Fatalf("unexpected error: %s", errMsg)
+	}
+//line internal/action/responses_test.xgo:32:1
+	if len(actions) != 1 {
+//line internal/action/responses_test.xgo:33:1
+		t.Fatalf("len = %d", len(actions))
+	}
+//line internal/action/responses_test.xgo:35:1
+	if actions[0]["command"] != "ls -la" {
+//line internal/action/responses_test.xgo:36:1
+		t.Fatalf("command = %v", actions[0]["command"])
+	}
+//line internal/action/responses_test.xgo:39:1
+	if actions[0]["tool_call_id"] != "call_1" {
+//line internal/action/responses_test.xgo:40:1
+		t.Fatalf("tool_call_id = %v", actions[0]["tool_call_id"])
+	}
+}
+//line internal/action/responses_test.xgo:44:1
+func TestParseResponsesNoCalls(t *testing.T) {
+//line internal/action/responses_test.xgo:45:1
+	items := []map[string]interface{}{map[string]interface{}{"type": "message", "role": "assistant", "content": []interface{}{}}}
+//line internal/action/responses_test.xgo:48:1
+	_, errMsg := ParseResponses(items)
+//line internal/action/responses_test.xgo:49:1
+	if errMsg == "" {
+//line internal/action/responses_test.xgo:50:1
+		t.Fatal("expected an error message")
+	}
+}
+//line internal/action/responses_test.xgo:54:1
+func TestParseResponsesUnknownTool(t *testing.T) {
+//line internal/action/responses_test.xgo:55:1
+	items := []map[string]interface{}{map[string]interface{}{"type": "function_call", "call_id": "c1", "name": "python", "arguments": `{"command":"ls"}`}}
+//line internal/action/responses_test.xgo:58:1
+	_, errMsg := ParseResponses(items)
+//line internal/action/responses_test.xgo:59:1
+	if !containsStr(errMsg, "Unknown tool") {
+//line internal/action/responses_test.xgo:60:1
+		t.Fatalf("message = %q", errMsg)
+	}
+}
+//line internal/action/text_test.xgo:81:1
+func containsStr(s string, sub string) bool {
+//line internal/action/text_test.xgo:82:1
+	for
+//line internal/action/text_test.xgo:82:1
+	i, _xgo_end := 0, len(s)-len(sub)+1; i < _xgo_end;
+//line internal/action/text_test.xgo:82:1
+	i += 1 {
+//line internal/action/text_test.xgo:83:1
+		if s[i:i+len(sub)] == sub {
+//line internal/action/text_test.xgo:84:1
+			return true
+		}
+	}
+//line internal/action/text_test.xgo:87:1
+	return false
+}
+//line internal/action/responses_test.xgo:64:1
+func TestParseResponsesMissingCommand(t *testing.T) {
+//line internal/action/responses_test.xgo:65:1
+	items := []map[string]interface{}{map[string]interface{}{"type": "function_call", "call_id": "c1", "name": "bash", "arguments": `{}`}}
+//line internal/action/responses_test.xgo:68:1
+	_, errMsg := ParseResponses(items)
+//line internal/action/responses_test.xgo:69:1
+	if !containsStr(errMsg, "Missing 'command'") {
+//line internal/action/responses_test.xgo:70:1
+		t.Fatalf("message = %q", errMsg)
+	}
+}
+//line internal/action/responses_test.xgo:74:1
+func TestParseResponsesBadArguments(t *testing.T) {
+//line internal/action/responses_test.xgo:75:1
+	items := []map[string]interface{}{map[string]interface{}{"type": "function_call", "call_id": "c1", "name": "bash", "arguments": `{oops`}}
+//line internal/action/responses_test.xgo:78:1
+	_, errMsg := ParseResponses(items)
+//line internal/action/responses_test.xgo:79:1
+	if !containsStr(errMsg, "Error parsing tool call arguments") {
+//line internal/action/responses_test.xgo:80:1
+		t.Fatalf("message = %q", errMsg)
+	}
+}
+//line internal/action/responses_test.xgo:84:1
+func TestFormatResponsesObservation(t *testing.T) {
+//line internal/action/responses_test.xgo:85:1
+	m := FormatResponsesObservation(map[string]interface{}{"command": "ls", "tool_call_id": "call_1"}, map[string]interface{}{"output": "a\nb\n", "returncode": 0, "exception_info": ""})
+//line internal/action/responses_test.xgo:89:1
+	if m["type"] != "function_call_output" {
+//line internal/action/responses_test.xgo:90:1
+		t.Fatalf("type = %v", m["type"])
+	}
+//line internal/action/responses_test.xgo:92:1
+	if m["call_id"] != "call_1" {
+//line internal/action/responses_test.xgo:93:1
+		t.Fatalf("call_id = %v", m["call_id"])
+	}
+//line internal/action/responses_test.xgo:95:1
+	if m.Extra()["returncode"] != 0 {
+//line internal/action/responses_test.xgo:96:1
+		t.Fatalf("returncode = %v", m.Extra()["returncode"])
+	}
+}
+//line internal/action/responses_test.xgo:100:1
+func TestFormatResponsesObservationHumanCommand(t *testing.T) {
+//line internal/action/responses_test.xgo:102:1
+	m := FormatResponsesObservation(map[string]interface{}{"command": "ls"}, map[string]interface{}{"output": "hi", "returncode": 0, "exception_info": ""})
+//line internal/action/responses_test.xgo:106:1
+	if m["type"] != "message" {
+//line internal/action/responses_test.xgo:107:1
+		t.Fatalf("type = %v", m["type"])
+	}
+//line internal/action/responses_test.xgo:109:1
+	if m["role"] != "user" {
+//line internal/action/responses_test.xgo:110:1
+		t.Fatalf("role = %v", m["role"])
+	}
+//line internal/action/responses_test.xgo:112:1
+	parts, ok := m["content"].([]interface{})
+//line internal/action/responses_test.xgo:113:1
+	if !ok || len(parts) != 1 {
+//line internal/action/responses_test.xgo:114:1
+		t.Fatalf("content = %#v", m["content"])
+	}
+//line internal/action/responses_test.xgo:116:1
+	part := parts[0].(map[string]interface{})
+//line internal/action/responses_test.xgo:117:1
+	if part["type"] != "input_text" {
+//line internal/action/responses_test.xgo:118:1
+		t.Fatalf("part type = %v", part["type"])
+	}
+}
+//line internal/action/responses_test.xgo:122:1
+func TestFlattenMessagesExpandsResponse(t *testing.T) {
+//line internal/action/responses_test.xgo:123:1
+	assistant := msg.Message{"role": "assistant", "content": "thinking", "object": "response", "output": []map[string]interface{}{map[string]interface{}{"type": "message", "role": "assistant"}, map[string]interface{}{"type": "function_call", "call_id": "c1", "name": "bash", "arguments": "{}"}}, "extra": map[string]interface{}{"cost": 0.1}}
+//line internal/action/responses_test.xgo:133:1
+	msgs := []msg.Message{msg.NewMessage("system", "sys", nil), assistant}
+//line internal/action/responses_test.xgo:137:1
+	flat := FlattenMessages(msgs)
+//line internal/action/responses_test.xgo:140:1
+	if len(flat) != 3 {
+//line internal/action/responses_test.xgo:141:1
+		t.Fatalf("len = %d, want 3", len(flat))
+	}
+//line internal/action/responses_test.xgo:143:1
+	first := flat[0].(map[string]interface{})
+//line internal/action/responses_test.xgo:144:1
+	if first["role"] != "system" {
+//line internal/action/responses_test.xgo:145:1
+		t.Fatalf("first = %#v", first)
+	}
+//line internal/action/responses_test.xgo:147:1
+	call, ok := flat[2].(map[string]interface{})
+//line internal/action/responses_test.xgo:148:1
+	if !ok {
+//line internal/action/responses_test.xgo:149:1
+		t.Fatalf("third = %#v", flat[2])
+	}
+//line internal/action/responses_test.xgo:151:1
+	if call["type"] != "function_call" {
+//line internal/action/responses_test.xgo:152:1
+		t.Fatalf("type = %v", call["type"])
+	}
+//line internal/action/responses_test.xgo:154:1
+	if
+//line internal/action/responses_test.xgo:154:1
+	_, leaked := call["extra"]; leaked {
+//line internal/action/responses_test.xgo:155:1
+		t.Fatal("extra leaked into a flattened item")
+	}
+	for
+//line internal/action/responses_test.xgo:157:1
+	_, item := range flat {
+//line internal/action/responses_test.xgo:158:1
+		if
+//line internal/action/responses_test.xgo:158:1
+		m, ok := item.(map[string]interface{}); ok {
+//line internal/action/responses_test.xgo:159:1
+			if
+//line internal/action/responses_test.xgo:159:1
+			_, leaked := m["extra"]; leaked {
+//line internal/action/responses_test.xgo:160:1
+				t.Fatal("extra leaked into the input")
+			}
+		}
+	}
+}
+//line internal/action/responses_test.xgo:166:1
+func TestFlattenMessagesAcceptsJSONDecodedOutput(t *testing.T) {
+//line internal/action/responses_test.xgo:168:1
+	assistant := msg.Message{"role": "assistant", "object": "response", "output": []interface{}{map[string]interface{}{"type": "function_call", "call_id": "c1"}}}
+//line internal/action/responses_test.xgo:175:1
+	flat := FlattenMessages([]msg.Message{assistant})
+//line internal/action/responses_test.xgo:176:1
+	if len(flat) != 1 {
+//line internal/action/responses_test.xgo:177:1
+		t.Fatalf("len = %d, want 1", len(flat))
+	}
+//line internal/action/responses_test.xgo:179:1
+	if flat[0].(map[string]interface{})["type"] != "function_call" {
+//line internal/action/responses_test.xgo:180:1
+		t.Fatalf("item = %#v", flat[0])
+	}
+}
 //line internal/action/text_test.xgo:5:1
 func TestTextProtocolHappyPath(t *testing.T) {
 //line internal/action/text_test.xgo:6:1
@@ -144,23 +390,6 @@ func TestTextProtocolRejectsZero(t *testing.T) {
 //line internal/action/text_test.xgo:30:1
 		t.Fatalf("message = %q", errMsg)
 	}
-}
-//line internal/action/text_test.xgo:81:1
-func containsStr(s string, sub string) bool {
-//line internal/action/text_test.xgo:82:1
-	for
-//line internal/action/text_test.xgo:82:1
-	i, _xgo_end := 0, len(s)-len(sub)+1; i < _xgo_end;
-//line internal/action/text_test.xgo:82:1
-	i += 1 {
-//line internal/action/text_test.xgo:83:1
-		if s[i:i+len(sub)] == sub {
-//line internal/action/text_test.xgo:84:1
-			return true
-		}
-	}
-//line internal/action/text_test.xgo:87:1
-	return false
 }
 //line internal/action/text_test.xgo:34:1
 func TestTextProtocolRejectsMany(t *testing.T) {

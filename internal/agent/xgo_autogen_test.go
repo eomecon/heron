@@ -467,5 +467,250 @@ func TestToolcallFailureDoesNotPoisonTrajectory(t *testing.T) {
 		}
 	}
 }
+//line internal/agent/responses_test.xgo:13:1
+// responsesProvider replays a script of Responses API bodies.
+func responsesProvider(t *testing.T, replies []string) *httptest.Server {
+//line internal/agent/responses_test.xgo:15:1
+	t.Helper()
+//line internal/agent/responses_test.xgo:16:1
+	var n int64
+//line internal/agent/responses_test.xgo:17:1
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+//line internal/agent/responses_test.xgo:18:1
+		var body map[string]interface{}
+//line internal/agent/responses_test.xgo:19:1
+		json.NewDecoder(r.Body).Decode(&body)
+//line internal/agent/responses_test.xgo:20:1
+		i := int(atomic.AddInt64(&n, 1)) - 1
+//line internal/agent/responses_test.xgo:21:1
+		if i >= len(replies) {
+//line internal/agent/responses_test.xgo:22:1
+			i = len(replies) - 1
+		}
+//line internal/agent/responses_test.xgo:24:1
+		w.Header().Set("Content-Type", "application/json")
+//line internal/agent/responses_test.xgo:25:1
+		fmt.Fprint(w, replies[i])
+	}))
+}
+//line internal/agent/responses_test.xgo:29:1
+func respCall(callID string, command string, status string, incomplete string) string {
+//line internal/agent/responses_test.xgo:30:1
+	args, _ := json.Marshal(map[string]string{"command": command})
+//line internal/agent/responses_test.xgo:31:1
+	body := map[string]interface{}{"object": "response", "status": status, "output": []interface{}{map[string]interface{}{"type": "message", "role": "assistant", "content": []interface{}{map[string]interface{}{"type": "output_text", "text": "working"}}}, map[string]interface{}{"type": "function_call", "call_id": callID, "name": "bash", "arguments": string(args)}}, "usage": map[string]interface{}{"input_tokens": 10, "output_tokens": 5, "total_tokens": 15}}
+//line internal/agent/responses_test.xgo:49:1
+	if incomplete != "" {
+//line internal/agent/responses_test.xgo:50:1
+		body["incomplete_details"] = map[string]interface{}{"reason": incomplete}
+	}
+//line internal/agent/responses_test.xgo:52:1
+	raw, _ := json.Marshal(body)
+//line internal/agent/responses_test.xgo:53:1
+	return string(raw)
+}
+//line internal/agent/responses_test.xgo:56:1
+func respText(text string) string {
+//line internal/agent/responses_test.xgo:57:1
+	body := map[string]interface{}{"object": "response", "status": "completed", "output": []interface{}{map[string]interface{}{"type": "message", "role": "assistant", "content": []interface{}{map[string]interface{}{"type": "output_text", "text": text}}}}, "usage": map[string]interface{}{"input_tokens": 10, "output_tokens": 5, "total_tokens": 15}}
+//line internal/agent/responses_test.xgo:69:1
+	raw, _ := json.Marshal(body)
+//line internal/agent/responses_test.xgo:70:1
+	return string(raw)
+}
+//line internal/agent/responses_test.xgo:73:1
+func newResponsesAgent(t *testing.T, url string, settings Settings) *Agent {
+//line internal/agent/responses_test.xgo:74:1
+	t.Helper()
+//line internal/agent/responses_test.xgo:75:1
+	cfg := model.Config{Name: "fake", BaseURL: url, APIKey: "k", TimeoutSecs: 10, MaxRetries: 1, PriceInput: 1, PriceOutput: 1}
+//line internal/agent/responses_test.xgo:84:1
+	settings.SystemTemplate = "sys"
+//line internal/agent/responses_test.xgo:85:1
+	settings.InstanceTemplate = "task: {{task}}"
+//line internal/agent/responses_test.xgo:86:1
+	settings.FormatErrorTemplate = "bad output\n<error>{{error}}</error>"
+//line internal/agent/responses_test.xgo:87:1
+	if settings.MaxConsecutiveFmtErr == 0 {
+//line internal/agent/responses_test.xgo:88:1
+		settings.MaxConsecutiveFmtErr = 3
+	}
+//line internal/agent/responses_test.xgo:90:1
+	a := New(settings, model.NewResponses(cfg, func(string) string {
+//line internal/agent/responses_test.xgo:90:1
+		return ""
+	}), env.NewLocal("", nil, 5*time.Second))
+//line internal/agent/responses_test.xgo:91:1
+	a.Parser = ResponsesParser{}
+//line internal/agent/responses_test.xgo:92:1
+	return a
+}
+//line internal/agent/responses_test.xgo:95:1
+func TestResponsesLoopSubmits(t *testing.T) {
+//line internal/agent/responses_test.xgo:96:1
+	srv := responsesProvider(t, []string{respCall("call_1", "echo hi; exit 3", "incomplete", "max_output_tokens"), respText("no tool call here"), respCall("call_3", "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT; echo all good", "completed", "")})
+//line internal/agent/responses_test.xgo:101:1
+	defer srv.Close()
+//line internal/agent/responses_test.xgo:103:1
+	a := newResponsesAgent(t, srv.URL, Settings{Mode: "yolo", StepLimit: 6})
+//line internal/agent/responses_test.xgo:104:1
+	exit := a.Task("do it", nil)
+//line internal/agent/responses_test.xgo:106:1
+	if exit["exit_status"] != "Submitted" {
+//line internal/agent/responses_test.xgo:107:1
+		t.Fatalf("exit_status = %v", exit["exit_status"])
+	}
+//line internal/agent/responses_test.xgo:109:1
+	if exit["submission"] != "all good\n" {
+//line internal/agent/responses_test.xgo:110:1
+		t.Fatalf("submission = %q", exit["submission"])
+	}
+//line internal/agent/responses_test.xgo:112:1
+	if a.NCalls != 3 {
+//line internal/agent/responses_test.xgo:113:1
+		t.Fatalf("n_calls = %d", a.NCalls)
+	}
+}
+//line internal/agent/responses_test.xgo:117:1
+func TestResponsesObservationsUseCallID(t *testing.T) {
+//line internal/agent/responses_test.xgo:118:1
+	srv := responsesProvider(t, []string{respCall("call_abc", "echo out", "completed", ""), respCall("call_def", "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT", "completed", "")})
+//line internal/agent/responses_test.xgo:122:1
+	defer srv.Close()
+//line internal/agent/responses_test.xgo:124:1
+	a := newResponsesAgent(t, srv.URL, Settings{Mode: "yolo", StepLimit: 4})
+//line internal/agent/responses_test.xgo:125:1
+	a.Task("do it", nil)
+//line internal/agent/responses_test.xgo:127:1
+	found := false
+	for
+//line internal/agent/responses_test.xgo:128:1
+	_, m := range a.Msgs {
+//line internal/agent/responses_test.xgo:129:1
+		if m["type"] == "function_call_output" {
+//line internal/agent/responses_test.xgo:130:1
+			found = true
+//line internal/agent/responses_test.xgo:131:1
+			if m["call_id"] != "call_abc" && m["call_id"] != "call_def" {
+//line internal/agent/responses_test.xgo:132:1
+				t.Fatalf("call_id = %v", m["call_id"])
+			}
+//line internal/agent/responses_test.xgo:134:1
+			if
+//line internal/agent/responses_test.xgo:134:1
+			_, ok := m["role"]; ok {
+//line internal/agent/responses_test.xgo:135:1
+				t.Fatal("a function_call_output must not carry a role")
+			}
+		}
+	}
+//line internal/agent/responses_test.xgo:139:1
+	if !found {
+//line internal/agent/responses_test.xgo:140:1
+		t.Fatal("no function_call_output messages were produced")
+	}
+}
+//line internal/agent/responses_test.xgo:144:1
+func TestResponsesFormatErrorUsesMessageShape(t *testing.T) {
+//line internal/agent/responses_test.xgo:145:1
+	srv := responsesProvider(t, []string{respText("nothing")})
+//line internal/agent/responses_test.xgo:146:1
+	defer srv.Close()
+//line internal/agent/responses_test.xgo:148:1
+	a := newResponsesAgent(t, srv.URL, Settings{Mode: "yolo", StepLimit: 10, MaxConsecutiveFmtErr: 2})
+//line internal/agent/responses_test.xgo:149:1
+	exit := a.Task("do it", nil)
+//line internal/agent/responses_test.xgo:151:1
+	if exit["exit_status"] != "RepeatedFormatError" {
+//line internal/agent/responses_test.xgo:152:1
+		t.Fatalf("exit_status = %v", exit["exit_status"])
+	}
+//line internal/agent/responses_test.xgo:154:1
+	sawCorrective := false
+	for
+//line internal/agent/responses_test.xgo:155:1
+	_, m := range a.Msgs {
+//line internal/agent/responses_test.xgo:156:1
+		if m.Extra()["interrupt_type"] != "FormatError" {
+//line internal/agent/responses_test.xgo:157:1
+			continue
+		}
+//line internal/agent/responses_test.xgo:159:1
+		sawCorrective = true
+//line internal/agent/responses_test.xgo:161:1
+		if m["type"] != "message" {
+//line internal/agent/responses_test.xgo:162:1
+			t.Fatalf("corrective type = %v", m["type"])
+		}
+//line internal/agent/responses_test.xgo:164:1
+		parts, ok := m["content"].([]interface{})
+//line internal/agent/responses_test.xgo:165:1
+		if !ok || len(parts) != 1 {
+//line internal/agent/responses_test.xgo:166:1
+			t.Fatalf("corrective content = %#v", m["content"])
+		}
+//line internal/agent/responses_test.xgo:168:1
+		if parts[0].(map[string]interface{})["type"] != "input_text" {
+//line internal/agent/responses_test.xgo:169:1
+			t.Fatalf("part = %#v", parts[0])
+		}
+	}
+//line internal/agent/responses_test.xgo:172:1
+	if !sawCorrective {
+//line internal/agent/responses_test.xgo:173:1
+		t.Fatal("no corrective message was added")
+	}
+}
+//line internal/agent/responses_test.xgo:177:1
+func TestResponsesHumanCommandBecomesUserMessage(t *testing.T) {
+//line internal/agent/responses_test.xgo:178:1
+	srv := responsesProvider(t, []string{respText("unused")})
+//line internal/agent/responses_test.xgo:179:1
+	defer srv.Close()
+//line internal/agent/responses_test.xgo:181:1
+	a := newResponsesAgent(t, srv.URL, Settings{Mode: "human", StepLimit: 3})
+//line internal/agent/responses_test.xgo:182:1
+	n := 0
+//line internal/agent/responses_test.xgo:183:1
+	a.HumanPrompt = func() (string, bool) {
+//line internal/agent/responses_test.xgo:184:1
+		n++
+//line internal/agent/responses_test.xgo:185:1
+		if n == 1 {
+//line internal/agent/responses_test.xgo:186:1
+			return "echo human-resp", true
+		}
+//line internal/agent/responses_test.xgo:188:1
+		return "", false
+	}
+//line internal/agent/responses_test.xgo:190:1
+	a.Task("unused", nil)
+//line internal/agent/responses_test.xgo:192:1
+	sawUserObservation := false
+	for
+//line internal/agent/responses_test.xgo:193:1
+	_, m := range a.Msgs {
+//line internal/agent/responses_test.xgo:194:1
+		if m["type"] == "message" && m["role"] == "user" {
+//line internal/agent/responses_test.xgo:195:1
+			if
+//line internal/agent/responses_test.xgo:195:1
+			raw, ok := m.Extra()["raw_output"].(string); ok && containsStr(raw, "human-resp") {
+//line internal/agent/responses_test.xgo:196:1
+				sawUserObservation = true
+			}
+		}
+	}
+//line internal/agent/responses_test.xgo:200:1
+	if !sawUserObservation {
+//line internal/agent/responses_test.xgo:201:1
+		t.Fatal("a human command did not produce a user-shaped observation")
+	}
+//line internal/agent/responses_test.xgo:203:1
+	if a.NCalls != 0 {
+//line internal/agent/responses_test.xgo:204:1
+		t.Fatalf("n_calls = %d, want 0", a.NCalls)
+	}
+}
 
 var _ = msg.NewMessage

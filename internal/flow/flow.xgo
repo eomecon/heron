@@ -1,5 +1,7 @@
 package flow
 
+import "heron/internal/msg"
+
 // InterruptAgentFlow is raised to stop the loop after appending messages.
 // It maps 1:1 to the sentinel family in mini-swe-agent v2.
 type InterruptAgentFlow struct {
@@ -100,6 +102,12 @@ func NewFormatErrorWith(content string) error {
 		"content": content,
 		"extra":   map[string]any{"interrupt_type": "FormatError"},
 	})}
+}
+
+// NewFormatErrorWithMsg takes a fully-built message, so transports with their
+// own message shape (Responses API) can supply it unchanged.
+func NewFormatErrorWithMsg(m msg.Message) error {
+	return &FormatError{base(map[string]any(m))}
 }
 
 // MessagesOf returns the messages attached to an interrupt, or nil.
