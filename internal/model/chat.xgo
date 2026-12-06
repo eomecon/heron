@@ -6,8 +6,8 @@ import "math/rand"
 import "net/http"
 import "strings"
 import "time"
-import "heron/internal/action"
-import "heron/internal/msg"
+import "github.com/eomecon/heron/internal/action"
+import "github.com/eomecon/heron/internal/msg"
 
 // Config is everything the transport needs. Prices are USD per 1M tokens.
 type Config struct {

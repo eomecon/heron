@@ -1,6 +1,6 @@
 package flow
 
-import "heron/internal/msg"
+import "github.com/eomecon/heron/internal/msg"
 
 // InterruptAgentFlow is raised to stop the loop after appending messages.
 // It maps 1:1 to the sentinel family in mini-swe-agent v2.

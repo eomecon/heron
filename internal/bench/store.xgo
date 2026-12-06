@@ -8,7 +8,7 @@ import "sort"
 import "strconv"
 import "strings"
 import "sync"
-import "heron/internal/dataset"
+import "github.com/eomecon/heron/internal/dataset"
 
 // Pred is one row of preds.json, in the format SWE-bench's harness reads.
 type Pred struct {

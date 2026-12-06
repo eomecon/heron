@@ -2,7 +2,7 @@ package action
 
 import stdjson "encoding/json"
 import "strings"
-import "heron/internal/msg"
+import "github.com/eomecon/heron/internal/msg"
 
 // ResponsesTool is the flat tool schema the Responses API expects:
 // name/description/parameters at the top level, with no nested "function" key.

@@ -80,7 +80,7 @@ import "fmt"
 import "os"
 import "strings"
 import "time"
-import "heron/internal/env"
+import "github.com/eomecon/heron/internal/env"
 
 func check(name string, ok bool, detail string) {
 	if ok {

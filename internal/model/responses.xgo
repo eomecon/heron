@@ -7,8 +7,8 @@ import "net/http"
 import "strconv"
 import "strings"
 import "time"
-import "heron/internal/action"
-import "heron/internal/msg"
+import "github.com/eomecon/heron/internal/action"
+import "github.com/eomecon/heron/internal/msg"
 
 // Responses is a client for the OpenAI Responses API (/v1/responses).
 // The wire shape differs from chat/completions in four places: the endpoint,

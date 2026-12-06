@@ -3,8 +3,8 @@ package main
 import "flag"
 import "fmt"
 import "os"
-import "heron/internal/bench"
-import "heron/internal/config"
+import "github.com/eomecon/heron/internal/bench"
+import "github.com/eomecon/heron/internal/config"
 
 // benchFlags holds the batch-only knobs. They are parsed separately so the
 // single-task path keeps a small, stable flag set.

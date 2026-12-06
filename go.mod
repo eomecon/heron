@@ -1,4 +1,4 @@
-module heron
+module github.com/eomecon/heron
 
 go 1.27
 

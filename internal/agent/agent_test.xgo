@@ -7,8 +7,8 @@ import "net/http/httptest"
 import "sync/atomic"
 import "testing"
 import "time"
-import "heron/internal/env"
-import "heron/internal/model"
+import "github.com/eomecon/heron/internal/env"
+import "github.com/eomecon/heron/internal/model"
 
 // fakeProvider replays a fixed script of assistant replies, so the loop can be
 // tested without a network or a key.

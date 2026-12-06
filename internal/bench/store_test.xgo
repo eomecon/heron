@@ -4,7 +4,7 @@ import "encoding/json"
 import "os"
 import "path/filepath"
 import "testing"
-import "heron/internal/dataset"
+import "github.com/eomecon/heron/internal/dataset"
 
 func TestStoreSavePredMerges(t *testing.T) {
 	dir := t.TempDir()

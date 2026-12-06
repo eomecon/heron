@@ -8,8 +8,8 @@ import "os"
 import "path/filepath"
 import "sync/atomic"
 import "testing"
-import "heron/internal/config"
-import "heron/internal/env"
+import "github.com/eomecon/heron/internal/config"
+import "github.com/eomecon/heron/internal/env"
 
 // benchProvider answers every request with one bash call, then a submit.
 func benchProvider(t *testing.T) *httptest.Server {

@@ -6,7 +6,7 @@ import "net/http"
 import "net/http/httptest"
 import "sync/atomic"
 import "testing"
-import "heron/internal/msg"
+import "github.com/eomecon/heron/internal/msg"
 
 func provider(t *testing.T, handler http.HandlerFunc) *httptest.Server {
 	t.Helper()

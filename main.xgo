@@ -8,12 +8,12 @@ import "path/filepath"
 import "strings"
 import "time"
 
-import "heron/internal/agent"
-import "heron/internal/config"
-import "heron/internal/env"
-import "heron/internal/model"
-import "heron/internal/msg"
-import "heron/internal/prompt"
+import "github.com/eomecon/heron/internal/agent"
+import "github.com/eomecon/heron/internal/config"
+import "github.com/eomecon/heron/internal/env"
+import "github.com/eomecon/heron/internal/model"
+import "github.com/eomecon/heron/internal/msg"
+import "github.com/eomecon/heron/internal/prompt"
 
 // These are inherited from the framework at build time by design; see
 // docs/xgo-notes.md for why the entry point is a plain .xgo file rather

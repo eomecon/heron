@@ -7,8 +7,8 @@ import "net/http/httptest"
 import "sync/atomic"
 import "testing"
 import "time"
-import "heron/internal/env"
-import "heron/internal/model"
+import "github.com/eomecon/heron/internal/env"
+import "github.com/eomecon/heron/internal/model"
 
 // responsesProvider replays a script of Responses API bodies.
 func responsesProvider(t *testing.T, replies []string) *httptest.Server {

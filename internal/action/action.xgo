@@ -2,7 +2,7 @@ package action
 
 import stdjson "encoding/json"
 import "strings"
-import "heron/internal/msg"
+import "github.com/eomecon/heron/internal/msg"
 
 // BashTool is the single tool exposed to the model.
 // Kept as a Domain Text literal so the schema is compiled and diff-able.

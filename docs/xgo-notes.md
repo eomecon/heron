@@ -5,7 +5,7 @@
 ## 1. 第三方依赖的固定流程
 
 ```bash
-xgo mod init heron
+xgo mod init github.com/eomecon/heron
 xgo get github.com/goccy/go-yaml@latest   # 必须带版本，否则可能静默失败
 xgo run .                                  # 首次会报错，但会生成 xgo_autogen.go
 go mod tidy                                # 有了 autogen 才能补全 go.sum

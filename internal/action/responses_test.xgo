@@ -1,7 +1,7 @@
 package action
 
 import "testing"
-import "heron/internal/msg"
+import "github.com/eomecon/heron/internal/msg"
 
 func TestResponsesToolIsFlat(t *testing.T) {
 	tool := ResponsesTool()

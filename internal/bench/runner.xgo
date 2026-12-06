@@ -7,11 +7,11 @@ import "strconv"
 import "strings"
 import "sync"
 import "time"
-import "heron/internal/agent"
-import "heron/internal/config"
-import "heron/internal/dataset"
-import "heron/internal/env"
-import "heron/internal/model"
+import "github.com/eomecon/heron/internal/agent"
+import "github.com/eomecon/heron/internal/config"
+import "github.com/eomecon/heron/internal/dataset"
+import "github.com/eomecon/heron/internal/env"
+import "github.com/eomecon/heron/internal/model"
 
 // Runner executes a batch of instances with a bounded worker pool.
 type Runner struct {

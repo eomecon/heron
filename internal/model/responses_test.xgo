@@ -5,7 +5,7 @@ import "fmt"
 import "net/http"
 import "net/http/httptest"
 import "testing"
-import "heron/internal/msg"
+import "github.com/eomecon/heron/internal/msg"
 
 func TestResponsesQueryParsesItems(t *testing.T) {
 	var gotPath string

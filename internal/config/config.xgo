@@ -6,7 +6,7 @@ import "strconv"
 import "strings"
 
 import "github.com/goccy/go-yaml"
-import "heron/internal/model"
+import "github.com/eomecon/heron/internal/model"
 
 // Agent is the loop budget and behavior knobs.
 type Agent struct {

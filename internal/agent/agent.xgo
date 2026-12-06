@@ -6,10 +6,10 @@ import "regexp"
 import "strconv"
 import "strings"
 import "time"
-import "heron/internal/env"
-import "heron/internal/flow"
-import "heron/internal/model"
-import "heron/internal/msg"
+import "github.com/eomecon/heron/internal/env"
+import "github.com/eomecon/heron/internal/flow"
+import "github.com/eomecon/heron/internal/model"
+import "github.com/eomecon/heron/internal/msg"
 
 // Model is the transport contract: stateless, returns one message.
 type Model interface {

@@ -1,8 +1,8 @@
 package agent
 
-import "heron/internal/action"
-import "heron/internal/model"
-import "heron/internal/msg"
+import "github.com/eomecon/heron/internal/action"
+import "github.com/eomecon/heron/internal/model"
+import "github.com/eomecon/heron/internal/msg"
 
 // ActionParser turns one assistant message into executable actions.
 // Upstream keeps this inside the model; here it is a separate seam so the two
