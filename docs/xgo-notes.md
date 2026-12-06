@@ -81,7 +81,13 @@ cannot use out (type []interface{}) as type []map[string]interface{}
 
 `*_test.xgo` 正常参与 `xgo test`。但 `xgo test ./pkg -run TestX` 会把 `-run` 当包路径（`open /src/-run`），过滤只能用 `go test` 或拆文件。
 
-### 2.9 Domain Text 的导入路径
+### 2.9 只有 role=="exit" 能终止循环
+
+循环的退出条件是末条消息 `role == "exit"`。任何「中断」类错误（`UserInterruption` / `FormatError` / 限额）只追加消息、不设 exit，所以它们之后循环会继续跑。
+
+human 模式下用户敲空行想退出时，若只抛 `UserInterruption`，程序会立刻再问一次，形成死循环（实测 `xgo test` 挂死 180s 才被打断）。正确做法是抛 `Submitted`，让 exit 消息落盘。
+
+### 2.10 Domain Text 的导入路径
 
 ```xgo
 import "github.com/goplus/xgo/encoding/json"

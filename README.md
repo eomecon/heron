@@ -2,7 +2,7 @@
 
 mini-swe-agent v2 的 XGo 实现：一个 bash 工具，一个循环。
 
-状态：M1 / M2 完成，M3 部分完成（缺 `human` 模式），可跑真实 provider。
+状态：M1 / M2 / M3 完成，M4 部分完成（text 协议可用），可跑真实 provider。
 
 ## 用法
 
@@ -34,9 +34,18 @@ export DEEPSEEK_API_KEY=...
 |---|---|
 | `confirm`（默认） | 每条命令执行前问一次，回车确认，输入文字则拒绝并把文字回给模型 |
 | `yolo` | 不询问，直接执行 |
-| `human` | 未实现 |
+| `human` | 由人敲命令，不查模型；空行退出 |
 
-`confirm` 需要终端；没有终端时直接退出，不会静默执行。`whitelist_actions` 里的模式（如 `ls`、`cat *`、`git diff*`）跳过询问。
+`confirm` 和 `human` 需要终端；没有终端时直接退出，不会静默执行。`whitelist_actions` 里的模式（如 `ls`、`cat *`、`git diff*`）跳过询问。
+
+## 动作协议
+
+| 协议 | 参数 | 说明 |
+|---|---|---|
+| `toolcall`（默认） | `-protocol toolcall` | 原生 function calling，模型返回 `tool_calls` |
+| `text` | `-protocol text` | 模型返回 ` ```mswea_bash_command ` 围栏块，正则抓取 |
+
+text 协议要求回复里**恰好一个**围栏块；零个或多个都算格式错误，会回灌纠正文案。自定义正则用 `-pattern` 或配置项 `agent.action_pattern`。
 
 ## 配置
 
@@ -48,6 +57,7 @@ agent:
   cost_limit: 3.0          # 超过即停（USD）
   max_consecutive_format_errors: 3
   mode: confirm
+  action_protocol: toolcall
   whitelist_actions:
     - "ls"
     - "cat *"

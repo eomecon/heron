@@ -1,0 +1,49 @@
+package agent
+
+import "heron/internal/action"
+import "heron/internal/model"
+import "heron/internal/msg"
+
+// ActionParser turns one assistant message into executable actions.
+// Upstream keeps this inside the model; here it is a separate seam so the two
+// protocols can be swapped without touching the loop.
+type ActionParser interface {
+	// Parse returns actions, plus an error message when the reply is unusable.
+	Parse(m msg.Message) ([]map[string]any, string)
+	// Name is recorded in the trajectory.
+	Name() string
+}
+
+// ToolcallParser reads native function calls (the default protocol).
+type ToolcallParser struct{}
+
+func (ToolcallParser) Name() string {
+	return "toolcall"
+}
+
+func (ToolcallParser) Parse(m msg.Message) ([]map[string]any, string) {
+	return action.Parse(model.ToolCalls(m))
+}
+
+// TextParser reads a fenced ```mswea_bash_command block from plain content.
+type TextParser struct {
+	proto *action.TextProtocol
+}
+
+// NewTextParser builds a parser from a regex; empty means the default pattern.
+func NewTextParser(pattern string) (*TextParser, error) {
+	p, err := action.NewTextProtocol(pattern)
+	if err != nil {
+		return nil, err
+	}
+	return &TextParser{proto: p}, nil
+}
+
+func (t *TextParser) Name() string {
+	return "text"
+}
+
+func (t *TextParser) Parse(m msg.Message) ([]map[string]any, string) {
+	actions, errMsg, _ := t.proto.Parse(m.ContentString())
+	return actions, errMsg
+}

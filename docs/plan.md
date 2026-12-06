@@ -37,10 +37,12 @@ heron/
     ├── msg/msg.xgo             # Message = map[string]any，extra 隔离，Wire() 剥离
     ├── flow/flow.xgo           # InterruptAgentFlow 家族 → 类型断言取 messages
     ├── action/action.xgo       # BASH_TOOL schema、toolcall 解析、观察消息截断
+    ├── action/text.xgo         # text 协议：正则抓 ```mswea_bash_command 块
     ├── model/chat.xgo          # chat/completions + tools=[bash]，cost，重试
     ├── env/env.xgo             # exec + 超时 + 组杀 + 输出合并 + 提交识别
     ├── config/config.xgo       # goccy/go-yaml 严格解析 + 点号覆盖
     ├── prompt/prompt.xgo       # 系统 / 实例 / 格式错误模板
+    ├── agent/parser.xgo        # 动作协议接缝：toolcall / text 可替换
     └── agent/agent.xgo         # 循环、限额、format error 计数、确认钩子、轨迹
 ```
 
@@ -64,10 +66,11 @@ type Environment interface {
 | 上游 v2 | 本仓库 |
 |---|---|
 | `agents/default.py` | `internal/agent/agent.xgo` |
-| `agents/interactive.py` | `internal/agent/agent.xgo` 的 `Confirm` / `OnExitAsk` 钩子 |
+| `agents/interactive.py` | `internal/agent/agent.xgo` 的 `Confirm` / `OnExitAsk` / `HumanPrompt` 钩子 |
 | `models/litellm_model.py` | `internal/model/chat.xgo` |
 | `models/utils/actions_toolcall.py` | `internal/action/action.xgo` |
-| `models/litellm_textbased_model.py` | 未实现（M4） |
+| `models/litellm_textbased_model.py` | `internal/action/text.xgo` + `internal/agent/parser.xgo` |
+| `models/utils/actions_text.py` | `internal/action/text.xgo` |
 | `models/litellm_response_model.py` | 未实现（M4） |
 | `environments/local.py` | `internal/env/env.xgo` |
 | `exceptions.py` | `internal/flow/flow.xgo` |
@@ -85,8 +88,8 @@ jinja2 仍是唯一无法机械照搬的部分：上游模板用了 `tojson`、`
 
 - **M1 骨架（已完成）**：Model(openai + toolcall) / Env(local) / Agent(循环 + 限额 + cost) / 轨迹 JSON。
 - **M2 对齐 v2 语义（已完成）**：`RepeatedFormatError` 计数、错误家族、5000 + 5000 头尾截断、模板变量合并顺序、格式错误时丢弃坏消息只留纠正文案。
-- **M3 CLI 与交互（部分完成）**：`-c` 多配置叠加、`-o` 点号覆盖、confirm / yolo、`whitelist_actions`、`confirm_exit` 已通；`human` 模式待做。
-- **M4 扩展**：textbased 动作协议、Responses API、docker 环境、SWE-bench 批量跑分。
+- **M3 CLI 与交互（已完成）**：`-c` 多配置叠加、`-o` 点号覆盖、human / confirm / yolo、`whitelist_actions`、`confirm_exit`。
+- **M4 扩展（进行中）**：textbased 动作协议已完成（`-protocol text`）；Responses API、docker 环境、SWE-bench 批量跑分待做。
 
 规模：核心约 1200 行 `.xgo`（含测试）；单二进制约 10.8MB；无 Python 运行时，不依赖 litellm。
 
@@ -104,4 +107,4 @@ xgo test ./internal/...
 1. 轨迹只保证 chat/completions 的 `content: str` + `extra` 形态（简单、可复用上游 inspector），还是一并兼容 Responses 端点的消息结构。
 2. provider 只做 OpenAI 兼容（DeepSeek / OpenRouter / vLLM 都通），还是也做 Anthropic 原生 messages（cache control）。
 3. 先做到 CLI 可用，还是先打通 SWE-bench 跑分闭环。
-4. `human` 模式：用户在 prompt 里直接敲命令，Agent 只执行、不查模型。
+4. Responses API（`litellm_response`）：消息结构不同，轨迹是否要一并兼容。

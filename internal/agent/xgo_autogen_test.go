@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"heron/internal/env"
 	"heron/internal/model"
+	"heron/internal/msg"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -311,3 +312,160 @@ func TestTrajectoryShape(t *testing.T) {
 		t.Fatal("Wire() kept the extra key")
 	}
 }
+//line internal/agent/parser_test.xgo:6:1
+// TestHumanModeSkipsModel checks that human mode never calls the model and that
+// the typed command runs through the normal execute/observe path.
+func TestHumanModeSkipsModel(t *testing.T) {
+//line internal/agent/parser_test.xgo:10:1
+	srv := fakeProvider(t, []string{textReply("the model must not be asked")})
+//line internal/agent/parser_test.xgo:11:1
+	defer srv.Close()
+//line internal/agent/parser_test.xgo:13:1
+	a := newTestAgent(t, srv.URL, Settings{Mode: "human", StepLimit: 2})
+//line internal/agent/parser_test.xgo:14:1
+	commands := []string{"echo from-human", ""}
+//line internal/agent/parser_test.xgo:15:1
+	a.HumanPrompt = func() (string, bool) {
+//line internal/agent/parser_test.xgo:16:1
+		if len(commands) == 0 {
+//line internal/agent/parser_test.xgo:17:1
+			return "", false
+		}
+//line internal/agent/parser_test.xgo:19:1
+		c := commands[0]
+//line internal/agent/parser_test.xgo:20:1
+		commands = commands[1:]
+//line internal/agent/parser_test.xgo:21:1
+		if c == "" {
+//line internal/agent/parser_test.xgo:22:1
+			return "", false
+		}
+//line internal/agent/parser_test.xgo:24:1
+		return c, true
+	}
+//line internal/agent/parser_test.xgo:27:1
+	a.Confirm = func(commands []string) (bool, string) {
+//line internal/agent/parser_test.xgo:28:1
+		t.Fatal("human mode asked for confirmation")
+//line internal/agent/parser_test.xgo:29:1
+		return true, ""
+	}
+//line internal/agent/parser_test.xgo:32:1
+	exit := a.Task("unused", nil)
+//line internal/agent/parser_test.xgo:34:1
+	if a.NCalls != 0 {
+//line internal/agent/parser_test.xgo:35:1
+		t.Fatalf("n_calls = %d, want 0 (the model must not be queried)", a.NCalls)
+	}
+//line internal/agent/parser_test.xgo:39:1
+	if exit["exit_status"] != "Submitted" {
+//line internal/agent/parser_test.xgo:40:1
+		t.Fatalf("exit_status = %v, want Submitted", exit["exit_status"])
+	}
+//line internal/agent/parser_test.xgo:44:1
+	sawTool := false
+	for
+//line internal/agent/parser_test.xgo:45:1
+	_, m := range a.Msgs {
+//line internal/agent/parser_test.xgo:46:1
+		if
+//line internal/agent/parser_test.xgo:46:1
+		raw, ok := m.Extra()["raw_output"].(string); ok && containsStr(raw, "from-human") {
+//line internal/agent/parser_test.xgo:47:1
+			sawTool = true
+		}
+	}
+//line internal/agent/parser_test.xgo:50:1
+	if !sawTool {
+//line internal/agent/parser_test.xgo:51:1
+		t.Fatal("the human command did not run")
+	}
+}
+//line internal/agent/parser_test.xgo:116:1
+func containsStr(s string, sub string) bool {
+//line internal/agent/parser_test.xgo:117:1
+	for
+//line internal/agent/parser_test.xgo:117:1
+	i, _xgo_end := 0, len(s)-len(sub)+1; i < _xgo_end;
+//line internal/agent/parser_test.xgo:117:1
+	i += 1 {
+//line internal/agent/parser_test.xgo:118:1
+		if s[i:i+len(sub)] == sub {
+//line internal/agent/parser_test.xgo:119:1
+			return true
+		}
+	}
+//line internal/agent/parser_test.xgo:122:1
+	return false
+}
+//line internal/agent/parser_test.xgo:55:1
+func TestTextProtocolInLoop(t *testing.T) {
+//line internal/agent/parser_test.xgo:56:1
+	reply := "I will check.\n\n```mswea_bash_command\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT\n```\n"
+//line internal/agent/parser_test.xgo:57:1
+	srv := fakeProvider(t, []string{textReply(reply)})
+//line internal/agent/parser_test.xgo:58:1
+	defer srv.Close()
+//line internal/agent/parser_test.xgo:60:1
+	a := newTestAgent(t, srv.URL, Settings{Mode: "yolo", StepLimit: 3, ActionProtocol: "text"})
+//line internal/agent/parser_test.xgo:65:1
+	parser, err := NewTextParser("")
+//line internal/agent/parser_test.xgo:66:1
+	if err != nil {
+//line internal/agent/parser_test.xgo:67:1
+		t.Fatalf("NewTextParser: %v", err)
+	}
+//line internal/agent/parser_test.xgo:69:1
+	a.Parser = parser
+//line internal/agent/parser_test.xgo:71:1
+	exit := a.Task("do it", nil)
+//line internal/agent/parser_test.xgo:72:1
+	if exit["exit_status"] != "Submitted" {
+//line internal/agent/parser_test.xgo:73:1
+		t.Fatalf("exit_status = %v, want Submitted", exit["exit_status"])
+	}
+}
+//line internal/agent/parser_test.xgo:77:1
+func TestTextProtocolFormatError(t *testing.T) {
+//line internal/agent/parser_test.xgo:79:1
+	srv := fakeProvider(t, []string{textReply("I am just chatting, no command")})
+//line internal/agent/parser_test.xgo:80:1
+	defer srv.Close()
+//line internal/agent/parser_test.xgo:82:1
+	a := newTestAgent(t, srv.URL, Settings{Mode: "yolo", StepLimit: 10, MaxConsecutiveFmtErr: 2, ActionProtocol: "text"})
+//line internal/agent/parser_test.xgo:88:1
+	parser, _ := NewTextParser("")
+//line internal/agent/parser_test.xgo:89:1
+	a.Parser = parser
+//line internal/agent/parser_test.xgo:91:1
+	exit := a.Task("do it", nil)
+//line internal/agent/parser_test.xgo:92:1
+	if exit["exit_status"] != "RepeatedFormatError" {
+//line internal/agent/parser_test.xgo:93:1
+		t.Fatalf("exit_status = %v, want RepeatedFormatError", exit["exit_status"])
+	}
+}
+//line internal/agent/parser_test.xgo:97:1
+// TestToolcallFailureDoesNotPoisonTrajectory pins the upstream rule that an
+// unusable assistant reply is dropped: only the corrective turn is kept.
+func TestToolcallFailureDoesNotPoisonTrajectory(t *testing.T) {
+//line internal/agent/parser_test.xgo:100:1
+	srv := fakeProvider(t, []string{textReply("no tool call here"), toolReply("c2", "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT")})
+//line internal/agent/parser_test.xgo:104:1
+	defer srv.Close()
+//line internal/agent/parser_test.xgo:106:1
+	a := newTestAgent(t, srv.URL, Settings{Mode: "yolo", StepLimit: 5})
+//line internal/agent/parser_test.xgo:107:1
+	a.Task("do it", nil)
+	for
+//line internal/agent/parser_test.xgo:109:1
+	_, m := range a.Msgs {
+//line internal/agent/parser_test.xgo:110:1
+		if m.Role() == "assistant" && containsStr(m.ContentString(), "no tool call here") {
+//line internal/agent/parser_test.xgo:111:1
+			t.Fatal("the unusable assistant reply is still in the trajectory")
+		}
+	}
+}
+
+var _ = msg.NewMessage

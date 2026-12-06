@@ -24,6 +24,8 @@ var (
 	overrides   stringList
 	task        string
 	mode        string
+	protocol    string
+	pattern     string
 	printOnly   bool
 )
 
@@ -40,6 +42,8 @@ func main() {
 	flag.Var(&overrides, "o", "override key=value (repeatable)")
 	flag.StringVar(&task, "t", "", "task for the agent (default: first positional arg)")
 	flag.StringVar(&mode, "mode", "", "human | confirm | yolo")
+	flag.StringVar(&protocol, "protocol", "", "action protocol: toolcall | text")
+	flag.StringVar(&pattern, "pattern", "", "text protocol regex (default: fenced mswea_bash_command)")
 	flag.BoolVar(&printOnly, "print-config", false, "print the merged config and exit")
 	flag.Usage = usage
 	flag.Parse()
@@ -56,6 +60,12 @@ func main() {
 	if mode != "" {
 		cfg.Agent.Mode = mode
 	}
+	if protocol != "" {
+		cfg.Agent.ActionProtocol = protocol
+	}
+	if pattern != "" {
+		cfg.Agent.ActionPattern = pattern
+	}
 	if t := taskOrDefault(task, flag.Args()); t != "" {
 		cfg.Task = t
 	}
@@ -67,8 +77,8 @@ func main() {
 	fillDefaults(&cfg)
 	// confirm mode means "ask before running anything". With no terminal there
 	// is nobody to ask, so refuse rather than silently executing commands.
-	if cfg.Agent.Mode == "confirm" && !hasTTY() {
-		fmt.Fprintln(os.Stderr, "heron: mode=confirm needs a terminal; use -mode yolo or -mode human for unattended runs")
+	if (cfg.Agent.Mode == "confirm" || cfg.Agent.Mode == "human") && !hasTTY() {
+		fmt.Fprintf(os.Stderr, "heron: mode=%s needs a terminal; use -mode yolo for unattended runs\n", cfg.Agent.Mode)
 		os.Exit(2)
 	}
 
@@ -102,6 +112,9 @@ func fillDefaults(cfg *config.Config) {
 	if cfg.Agent.Mode == "" {
 		cfg.Agent.Mode = "confirm"
 	}
+	if cfg.Agent.ActionProtocol == "" {
+		cfg.Agent.ActionProtocol = "toolcall"
+	}
 	if cfg.Environment.Timeout == 0 {
 		cfg.Environment.Timeout = 30
 	}
@@ -122,16 +135,44 @@ func buildAgent(cfg config.Config) *agent.Agent {
 		Mode:                 cfg.Agent.Mode,
 		WhitelistActions:     cfg.Agent.WhitelistActions,
 		ConfirmExit:          cfg.Agent.ConfirmExit,
+		ActionProtocol:       cfg.Agent.ActionProtocol,
+		ActionPattern:        cfg.Agent.ActionPattern,
 	}, mdl, environment)
+
+	if cfg.Agent.ActionProtocol == "text" {
+		parser, err := agent.NewTextParser(cfg.Agent.ActionPattern)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "heron: bad action pattern:", err)
+			os.Exit(2)
+		}
+		a.Parser = parser
+	}
 
 	a.OnMessage = printMessage
 	if cfg.Agent.Mode == "confirm" {
 		a.Confirm = askConfirmation
 	}
+	if cfg.Agent.Mode == "human" {
+		a.HumanPrompt = askCommand
+	}
 	if cfg.Agent.ConfirmExit && ttyReader != nil {
 		a.OnExitAsk = askNewTask
 	}
 	return a
+}
+
+// askCommand prompts for a command in human mode. An empty line quits.
+func askCommand() (string, bool) {
+	fmt.Fprint(os.Stderr, "\033[33m[heron] command (empty to quit):\033[0m ")
+	line, err := ttyReadLine()
+	if err != nil {
+		return "", false
+	}
+	cmd := strings.TrimSpace(line)
+	if cmd == "" {
+		return "", false
+	}
+	return cmd, true
 }
 
 func run(cfg config.Config) {
@@ -158,17 +199,24 @@ func toStr(v any) string {
 }
 
 func printMessage(m msg.Message) {
-	if m.Role() != "assistant" {
-		// system/user/tool/exit turns are context, not progress.
-		return
-	}
-	fmt.Fprintf(os.Stderr, "\n\033[31m[heron]\033[0m step %s\n", colorCost(m))
-	text := m.ContentString()
-	if text != "" {
-		fmt.Fprintf(os.Stderr, "%s\n", text)
-	}
-	for act in actionsOf(m) {
-		fmt.Fprintf(os.Stderr, "\033[36m$ %s\033[0m\n", act)
+	switch m.Role() {
+	case "assistant":
+		fmt.Fprintf(os.Stderr, "\n\033[31m[heron]\033[0m step %s\n", colorCost(m))
+		if text := m.ContentString(); text != "" {
+			fmt.Fprintf(os.Stderr, "%s\n", text)
+		}
+		for act in actionsOf(m) {
+			fmt.Fprintf(os.Stderr, "\033[36m$ %s\033[0m\n", act)
+		}
+	case "tool", "user":
+		// Command output. Tool turns carry tool_call_id; a human-issued command
+		// only carries raw_output, and both should be echoed.
+		if raw, ok := m.Extra()["raw_output"].(string); ok {
+			fmt.Fprint(os.Stderr, raw)
+			if !strings.HasSuffix(raw, "\n") {
+				fmt.Fprintln(os.Stderr)
+			}
+		}
 	}
 }
 
@@ -269,6 +317,7 @@ func printConfig(cfg config.Config) {
 	fmt.Printf("agent.cost_limit: %.2f\n", cfg.Agent.CostLimit)
 	fmt.Printf("agent.mode: %s\n", cfg.Agent.Mode)
 	fmt.Printf("agent.output_path: %s\n", cfg.Agent.OutputPath)
+	fmt.Printf("agent.action_protocol: %s\n", cfg.Agent.ActionProtocol)
 	fmt.Printf("model.name: %s\n", cfg.Model.Name)
 	fmt.Printf("model.base_url: %s\n", cfg.Model.BaseURL)
 	fmt.Printf("model.api_key_env: %s\n", cfg.Model.APIKeyEnv)

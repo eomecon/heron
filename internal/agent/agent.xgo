@@ -40,14 +40,19 @@ type Settings struct {
 	Mode                 string
 	WhitelistActions     []string
 	ConfirmExit          bool
+	// ActionProtocol is "toolcall" (default) or "text".
+	ActionProtocol string
+	// ActionPattern overrides the text-protocol regex.
+	ActionPattern string
 }
 
 // Agent owns the loop state: messages, cost, call count.
 type Agent struct {
-	cfg  Settings
-	Mdl  Model
-	Env  Environment
-	Msgs []msg.Message
+	cfg    Settings
+	Mdl    Model
+	Env    Environment
+	Parser ActionParser
+	Msgs   []msg.Message
 
 	Cost      float64
 	NCalls    int
@@ -58,15 +63,19 @@ type Agent struct {
 	OnMessage  func(m msg.Message)
 	Confirm    func(commands []string) (bool, string)
 	OnExitAsk  func(submission string) (string, bool)
+	// HumanPrompt supplies a command in human mode. Returning ok=false stops.
+	HumanPrompt func() (string, bool)
 }
 
-// New builds an agent with the given settings.
+// New builds an agent with the given settings. The default action protocol is
+// native tool calls; call SetParser to switch to the text protocol.
 func New(cfg Settings, mdl Model, environment Environment) *Agent {
 	return &Agent{
 		cfg:     cfg,
 		Mdl:     mdl,
 		Env:     environment,
-		Msgs:    [],
+		Parser:  ToolcallParser{},
+		Msgs:    []msg.Message{},
 		started: time.Now(),
 	}
 }
@@ -131,6 +140,22 @@ func (a *Agent) step() error {
 }
 
 func (a *Agent) query() (msg.Message, error) {
+	// Human mode never calls the model: the person types the command, and the
+	// loop keeps its usual execute/observe behavior. This mirrors upstream,
+	// where query() is overridden to inject a user-issued action.
+	if a.cfg.Mode == "human" && a.HumanPrompt != nil {
+		command, ok := a.HumanPrompt()
+		if !ok || command == "" {
+			// A finished session must append an exit message: only role "exit"
+			// stops the loop, so a bare interruption would spin forever.
+			return nil, flow.NewSubmitted(a.lastSubmission())
+		}
+		m := msg.NewMessage("user", "User command: \n```bash\n"+command+"\n```", nil)
+		m = m.WithExtra("actions", []map[string]any{{"command": command}})
+		a.add(m)
+		return m, nil
+	}
+
 	if a.cfg.StepLimit > 0 && a.NCalls >= a.cfg.StepLimit {
 		return nil, flow.NewLimitsExceeded("step limit " + strconv.Itoa(a.cfg.StepLimit) + " reached")
 	}
@@ -151,7 +176,7 @@ func (a *Agent) query() (msg.Message, error) {
 	// Parse before recording the turn. Upstream drops an unusable reply from the
 	// trajectory entirely: only the corrective message is kept, so a broken
 	// assistant turn cannot poison later context.
-	actions, fmtErr := action.Parse(model.ToolCalls(m))
+	actions, fmtErr := a.Parser.Parse(m)
 	if fmtErr != "" {
 		text := render(a.cfg.FormatErrorTemplate, map[string]any{"error": fmtErr})
 		interrupt := flow.NewFormatErrorWith(text)
@@ -163,6 +188,8 @@ func (a *Agent) query() (msg.Message, error) {
 	return m, nil
 }
 
+// executeActions runs the actions attached to a message.
+// Human-issued commands skip the confirmation prompt: the person typed them.
 func (a *Agent) executeActions(m msg.Message) error {
 	actions, _ := m.Extra()["actions"].([]map[string]any)
 	if len(actions) == 0 {
@@ -173,7 +200,7 @@ func (a *Agent) executeActions(m msg.Message) error {
 		c, _ := act["command"].(string)
 		commands = append(commands, c)
 	}
-	if a.shouldConfirm(commands) {
+	if a.shouldConfirm(commands, m.Role()) {
 		ok, note := a.Confirm(commands)
 		if !ok {
 			return flow.NewUserInterruption("Commands not executed. The user rejected your commands with the following message: " + note)
@@ -201,8 +228,12 @@ func (a *Agent) executeActions(m msg.Message) error {
 	return nil
 }
 
-func (a *Agent) shouldConfirm(commands []string) bool {
+func (a *Agent) shouldConfirm(commands []string, role string) bool {
 	if a.cfg.Mode != "confirm" || a.Confirm == nil {
+		return false
+	}
+	// A human typed these; asking them to confirm their own command is noise.
+	if role == "user" {
 		return false
 	}
 	for c in commands {
@@ -266,6 +297,13 @@ func (a *Agent) addAll(msgs []map[string]any) {
 	for raw in msgs {
 		a.add(msg.Message(raw))
 	}
+}
+
+// lastSubmission returns the most recent submission text, if any.
+// Human mode uses it so quitting after a submit keeps the result.
+func (a *Agent) lastSubmission() string {
+	sub, _ := a.last().Extra()["submission"].(string)
+	return sub
 }
 
 func (a *Agent) last() msg.Message {

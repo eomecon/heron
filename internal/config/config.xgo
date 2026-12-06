@@ -21,7 +21,9 @@ type Agent struct {
 	OutputPath             string  `yaml:"output_path"`
 	Mode                   string  `yaml:"mode"`
 	WhitelistActions       []string `yaml:"whitelist_actions"`
-	ConfirmExit            bool    `yaml:"confirm_exit"`
+	ConfirmExit            bool     `yaml:"confirm_exit"`
+	ActionProtocol         string   `yaml:"action_protocol"`
+	ActionPattern          string   `yaml:"action_pattern"`
 }
 
 // Config is the whole layered file: agent + model + environment.
@@ -108,6 +110,10 @@ func applyOverride(cfg *Config, ov string) error {
 		cfg.Agent.WallTimeLimit = n
 	case "agent.mode":
 		cfg.Agent.Mode = val
+	case "agent.action_protocol":
+		cfg.Agent.ActionProtocol = val
+	case "agent.action_pattern":
+		cfg.Agent.ActionPattern = val
 	case "agent.output_path":
 		cfg.Agent.OutputPath = val
 	case "agent.confirm_exit":

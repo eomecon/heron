@@ -99,3 +99,141 @@ func TestClipKeepsBothEnds(t *testing.T) {
 		t.Fatal("clip did not report elided_chars")
 	}
 }
+//line internal/action/text_test.xgo:5:1
+func TestTextProtocolHappyPath(t *testing.T) {
+//line internal/action/text_test.xgo:6:1
+	p, err := NewTextProtocol("")
+//line internal/action/text_test.xgo:7:1
+	if err != nil {
+//line internal/action/text_test.xgo:8:1
+		t.Fatalf("NewTextProtocol: %v", err)
+	}
+//line internal/action/text_test.xgo:10:1
+	content := "I will look around.\n\n```mswea_bash_command\nls -la\n```\n"
+//line internal/action/text_test.xgo:11:1
+	actions, errMsg, n := p.Parse(content)
+//line internal/action/text_test.xgo:12:1
+	if errMsg != "" {
+//line internal/action/text_test.xgo:13:1
+		t.Fatalf("unexpected error: %s", errMsg)
+	}
+//line internal/action/text_test.xgo:15:1
+	if n != 1 {
+//line internal/action/text_test.xgo:16:1
+		t.Fatalf("count = %d", n)
+	}
+//line internal/action/text_test.xgo:18:1
+	if len(actions) != 1 || actions[0]["command"] != "ls -la" {
+//line internal/action/text_test.xgo:19:1
+		t.Fatalf("actions = %v", actions)
+	}
+}
+//line internal/action/text_test.xgo:23:1
+func TestTextProtocolRejectsZero(t *testing.T) {
+//line internal/action/text_test.xgo:24:1
+	p, _ := NewTextProtocol("")
+//line internal/action/text_test.xgo:25:1
+	_, errMsg, n := p.Parse("no fenced block here")
+//line internal/action/text_test.xgo:26:1
+	if n != 0 {
+//line internal/action/text_test.xgo:27:1
+		t.Fatalf("count = %d", n)
+	}
+//line internal/action/text_test.xgo:29:1
+	if !containsStr(errMsg, "Expected exactly 1 action, found 0") {
+//line internal/action/text_test.xgo:30:1
+		t.Fatalf("message = %q", errMsg)
+	}
+}
+//line internal/action/text_test.xgo:81:1
+func containsStr(s string, sub string) bool {
+//line internal/action/text_test.xgo:82:1
+	for
+//line internal/action/text_test.xgo:82:1
+	i, _xgo_end := 0, len(s)-len(sub)+1; i < _xgo_end;
+//line internal/action/text_test.xgo:82:1
+	i += 1 {
+//line internal/action/text_test.xgo:83:1
+		if s[i:i+len(sub)] == sub {
+//line internal/action/text_test.xgo:84:1
+			return true
+		}
+	}
+//line internal/action/text_test.xgo:87:1
+	return false
+}
+//line internal/action/text_test.xgo:34:1
+func TestTextProtocolRejectsMany(t *testing.T) {
+//line internal/action/text_test.xgo:35:1
+	p, _ := NewTextProtocol("")
+//line internal/action/text_test.xgo:36:1
+	content := "```mswea_bash_command\nls\n```\n```mswea_bash_command\npwd\n```\n"
+//line internal/action/text_test.xgo:37:1
+	actions, errMsg, n := p.Parse(content)
+//line internal/action/text_test.xgo:38:1
+	if n != 2 {
+//line internal/action/text_test.xgo:39:1
+		t.Fatalf("count = %d", n)
+	}
+//line internal/action/text_test.xgo:41:1
+	if actions != nil {
+//line internal/action/text_test.xgo:42:1
+		t.Fatal("ambiguous input must not produce actions")
+	}
+//line internal/action/text_test.xgo:44:1
+	if !containsStr(errMsg, "found 2") {
+//line internal/action/text_test.xgo:45:1
+		t.Fatalf("message = %q", errMsg)
+	}
+}
+//line internal/action/text_test.xgo:49:1
+func TestTextProtocolTrimsWhitespace(t *testing.T) {
+//line internal/action/text_test.xgo:50:1
+	p, _ := NewTextProtocol("")
+//line internal/action/text_test.xgo:51:1
+	content := "```mswea_bash_command\n\n   echo hi   \n\n```"
+//line internal/action/text_test.xgo:52:1
+	actions, errMsg, _ := p.Parse(content)
+//line internal/action/text_test.xgo:53:1
+	if errMsg != "" {
+//line internal/action/text_test.xgo:54:1
+		t.Fatalf("unexpected error: %s", errMsg)
+	}
+//line internal/action/text_test.xgo:56:1
+	if actions[0]["command"] != "echo hi" {
+//line internal/action/text_test.xgo:57:1
+		t.Fatalf("command = %q", actions[0]["command"])
+	}
+}
+//line internal/action/text_test.xgo:61:1
+func TestTextProtocolCustomPattern(t *testing.T) {
+//line internal/action/text_test.xgo:62:1
+	p, err := NewTextProtocol(`CMD: (.*)`)
+//line internal/action/text_test.xgo:63:1
+	if err != nil {
+//line internal/action/text_test.xgo:64:1
+		t.Fatalf("NewTextProtocol: %v", err)
+	}
+//line internal/action/text_test.xgo:66:1
+	actions, errMsg, _ := p.Parse("CMD: echo custom")
+//line internal/action/text_test.xgo:67:1
+	if errMsg != "" {
+//line internal/action/text_test.xgo:68:1
+		t.Fatalf("unexpected error: %s", errMsg)
+	}
+//line internal/action/text_test.xgo:70:1
+	if actions[0]["command"] != "echo custom" {
+//line internal/action/text_test.xgo:71:1
+		t.Fatalf("command = %q", actions[0]["command"])
+	}
+}
+//line internal/action/text_test.xgo:75:1
+func TestTextProtocolBadPattern(t *testing.T) {
+//line internal/action/text_test.xgo:76:1
+	if
+//line internal/action/text_test.xgo:76:1
+	_, err := NewTextProtocol("([unclosed"); err == nil {
+//line internal/action/text_test.xgo:77:1
+		t.Fatal("expected a compile error for an invalid regex")
+	}
+}

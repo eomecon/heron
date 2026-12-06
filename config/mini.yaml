@@ -7,6 +7,8 @@ agent:
   wall_time_limit_seconds: 0
   max_consecutive_format_errors: 3
   mode: confirm            # human | confirm | yolo
+  action_protocol: toolcall # toolcall (native function calling) | text
+  action_pattern: ""       # text protocol regex; empty = fenced mswea_bash_command
   confirm_exit: true
   whitelist_actions:
     - "ls"
