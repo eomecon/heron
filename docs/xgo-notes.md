@@ -191,6 +191,7 @@ echo tool.function.name   // bash
 - `httptest` 之外的真实 provider 联调（需要 key）。
 - 长输出截断的性能（10000 字符头尾切片无风险）。
 - cobra Classfile 作为 heron 入口（受 2.4 限制，目前用普通 `.xgo`）。
+- 真正的 SWE-bench 镜像（GB 级，含 conda/testbed）在 docker 里的全链路；目前用 busybox 验证了容器生命周期与状态持久化。
 - yap / ydb / spx：本仓库用不到。
 
 ## 5. 附录：探针源码

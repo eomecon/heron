@@ -175,6 +175,15 @@ func applyOverride(cfg *Config, ov string) error {
 		cfg.Environment.Cwd = val
 	case "environment.environment_class":
 		cfg.Environment.Class = val
+	case "environment.interpreter":
+		// Comma-separated, e.g. "bash -c" or "sh -c".
+		parts := strings.Fields(strings.ReplaceAll(val, ",", " "))
+		if len(parts) == 0 {
+			return errors.New("empty interpreter for " + key)
+		}
+		cfg.Environment.Interpreter = parts
+	case "environment.container_timeout":
+		cfg.Environment.ContainerTTL = val
 	case "environment.pull_timeout":
 		n, e := strconv.Atoi(val)
 		if e != nil {

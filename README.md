@@ -117,3 +117,14 @@ runs/lite/
 数据集来源支持三种：`-subset lite`（走 Hugging Face datasets-server，无需 Python）、`-subset ./inst.jsonl`（本地 JSONL）、`-subset ./inst.json`（JSON 数组）。实例字段（`instance_id`、`repo`、`base_commit`、`problem_statement` 等）可在配置模板里用 `{{field}}` 引用。
 
 `-env local` 会在本机直接执行，只适合验证流程；真正跑分需要 docker，且首次拉取镜像较慢（`pull_timeout` 默认 300 秒）。
+
+docker 容器在实例结束时删除；`forward_env` 只转发宿主上确实存在的变量。镜像名默认按 SWE-bench 约定从 instance id 推导（`__` → `_1776_`），数据集里带 `image_name` 字段时以它为准。
+
+### 验证 docker 链路
+
+```bash
+./scripts/verify-docker.sh              # busybox，约 4MB
+./scripts/verify-docker.sh alpine:3.20  # 任意带 sh 的镜像
+```
+
+脚本会检查：daemon 可达、容器能起、退出码透传、stderr 合并、**跨 exec 的状态与文件修改保留**、提交标记识别、cwd 生效、退出后容器被删除。单元测试只用假 `docker` 二进制验证 argv，这个脚本才碰真 daemon。

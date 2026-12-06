@@ -4,3 +4,9 @@ xgo_autogen.go
 # Local binaries and trajectories
 /heron
 *.traj.json
+
+# verify-docker.sh working dir
+/.verify-docker-driver/
+
+# xgo test autogen for test files
+**/xgo_autogen_test.go

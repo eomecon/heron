@@ -29,6 +29,8 @@ heron/
 ├── main.xgo                    # CLI：任务、-c 叠加、-o 点号覆盖、-mode
 ├── go.mod
 ├── bench.xgo                   # heron bench 子命令：批量跑分的 flag 与入口
+├── scripts/
+│   └── verify-docker.sh        # 真 daemon 验证：容器生命周期、状态持久化、清理
 ├── config/
 │   ├── mini.yaml               # 单任务默认配置
 │   └── swebench.yaml           # SWE-bench 批量配置（含实例字段模板）
@@ -101,7 +103,7 @@ jinja2 仍是唯一无法机械照搬的部分：上游模板用了 `tojson`、`
 - **M3 CLI 与交互（已完成）**：`-c` 多配置叠加、`-o` 点号覆盖、human / confirm / yolo、`whitelist_actions`、`confirm_exit`。
 - **M4 扩展（已完成）**：textbased 动作协议（`-protocol text`）、Responses API（`-protocol responses`）、docker 环境（`-env docker`）、SWE-bench 批量跑分（`heron bench`）。
 
-规模：约 4800 行 `.xgo`（含测试），104 个用例；单二进制约 11MB；无 Python 运行时，不依赖 litellm、datasets。
+规模：约 5000 行 `.xgo`（含测试），114 个用例；单二进制约 11MB；无 Python 运行时，不依赖 litellm、datasets。
 
 ## 4. 测试
 
@@ -109,6 +111,8 @@ jinja2 仍是唯一无法机械照搬的部分：上游模板用了 `tojson`、`
 find . -name xgo_autogen.go -delete   # 改过 struct 后必做
 xgo test ./internal/...
 ```
+
+docker 分两层验证：单元测试用假 `docker` 二进制断言 argv 构造（run/exec/rm、`-w`、`-e`、退出码、超时），`scripts/verify-docker.sh` 则对真 daemon 验证容器生命周期与跨 exec 状态持久化。
 
 覆盖：动作解析（正常 / 无调用 / 未知工具 / 长输出截断）、循环（提交 / 重复格式错 / 步数上限 / 成本上限 / 确认拒绝 / 白名单）、环境（输出合并 / 超时 / 环境变量 / cwd / 提交识别）、配置（默认值 / 叠加 / 覆盖 / 非法输入 / 未知字段）、消息（extra 隔离 / 写时复制 / Wire 剥离）、模型（tool_calls / cost / 重试 / 401 不重试 / 坏 JSON / key 来源 / 序列化不含密钥）、错误家族。
 

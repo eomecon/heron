@@ -2,6 +2,7 @@ package config
 
 import "os"
 import "path/filepath"
+import "strings"
 import "testing"
 
 func writeTemp(t *testing.T, name, body string) string {
@@ -109,5 +110,60 @@ func TestLoadRejectsUnknownField(t *testing.T) {
 	p := writeTemp(t, "bad.yaml", "agent:\n  step_limitt: 5\n")
 	if _, err := Load([]string{p}, nil); err == nil {
 		t.Fatal("expected strict parsing to reject an unknown field")
+	}
+}
+
+func TestEnvironmentOverrides(t *testing.T) {
+	cfg, err := Load(nil, []string{
+		"environment.environment_class=docker",
+		"environment.cwd=/testbed",
+		"environment.interpreter=sh -c",
+		"environment.pull_timeout=600",
+		"environment.container_timeout=1h",
+	})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Environment.Class != "docker" {
+		t.Fatalf("class = %q", cfg.Environment.Class)
+	}
+	if cfg.Environment.Cwd != "/testbed" {
+		t.Fatalf("cwd = %q", cfg.Environment.Cwd)
+	}
+	if len(cfg.Environment.Interpreter) != 2 || cfg.Environment.Interpreter[0] != "sh" {
+		t.Fatalf("interpreter = %#v", cfg.Environment.Interpreter)
+	}
+	if cfg.Environment.PullTimeout != 600 {
+		t.Fatalf("pull_timeout = %d", cfg.Environment.PullTimeout)
+	}
+	if cfg.Environment.ContainerTTL != "1h" {
+		t.Fatalf("container_timeout = %q", cfg.Environment.ContainerTTL)
+	}
+}
+
+func TestEnvironmentOverrideRejectsEmptyInterpreter(t *testing.T) {
+	if _, err := Load(nil, []string{"environment.interpreter=   "}); err == nil {
+		t.Fatal("expected an error for an empty interpreter")
+	}
+}
+
+func TestSwebenchConfigLoads(t *testing.T) {
+	// The shipped batch config must parse strictly, or every bench run fails
+	// at startup with a confusing yaml error.
+	cfg, err := Load([]string{"../../config/swebench.yaml"}, nil)
+	if err != nil {
+		t.Fatalf("Load config/swebench.yaml: %v", err)
+	}
+	if cfg.Environment.Class != "docker" {
+		t.Fatalf("class = %q", cfg.Environment.Class)
+	}
+	if cfg.Environment.Cwd != "/testbed" {
+		t.Fatalf("cwd = %q", cfg.Environment.Cwd)
+	}
+	if !strings.Contains(cfg.Agent.InstanceTemplate, "{{problem_statement}}") {
+		t.Fatal("the instance template lost its placeholder")
+	}
+	if cfg.Agent.StepLimit != 250 {
+		t.Fatalf("step_limit = %d", cfg.Agent.StepLimit)
 	}
 }
