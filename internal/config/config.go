@@ -10,19 +10,19 @@ import "github.com/eomecon/heron/internal/model"
 
 // Agent is the loop budget and behavior knobs.
 type Agent struct {
-	SystemTemplate         string  `yaml:"system_template"`
-	InstanceTemplate       string  `yaml:"instance_template"`
-	StepLimit              int     `yaml:"step_limit"`
-	CostLimit              float64 `yaml:"cost_limit"`
-	WallTimeLimit          int     `yaml:"wall_time_limit_seconds"`
-	MaxConsecutiveFmtErr   int     `yaml:"max_consecutive_format_errors"`
-	FormatErrorTemplate    string  `yaml:"format_error_template"`
-	OutputPath             string  `yaml:"output_path"`
-	Mode                   string  `yaml:"mode"`
-	WhitelistActions       []string `yaml:"whitelist_actions"`
-	ConfirmExit            bool     `yaml:"confirm_exit"`
-	ActionProtocol         string   `yaml:"action_protocol"`
-	ActionPattern          string   `yaml:"action_pattern"`
+	SystemTemplate       string   `yaml:"system_template"`
+	InstanceTemplate     string   `yaml:"instance_template"`
+	StepLimit            int      `yaml:"step_limit"`
+	CostLimit            float64  `yaml:"cost_limit"`
+	WallTimeLimit        int      `yaml:"wall_time_limit_seconds"`
+	MaxConsecutiveFmtErr int      `yaml:"max_consecutive_format_errors"`
+	FormatErrorTemplate  string   `yaml:"format_error_template"`
+	OutputPath           string   `yaml:"output_path"`
+	Mode                 string   `yaml:"mode"`
+	WhitelistActions     []string `yaml:"whitelist_actions"`
+	ConfirmExit          bool     `yaml:"confirm_exit"`
+	ActionProtocol       string   `yaml:"action_protocol"`
+	ActionPattern        string   `yaml:"action_pattern"`
 }
 
 // Environment is the YAML-facing transport for the sandbox.
@@ -40,10 +40,10 @@ type Environment struct {
 // Config is the whole layered file: agent + model + environment.
 // Task and the format-error template ride along so -print-config can show them.
 type Config struct {
-	Task                string       `yaml:"task"`
-	Agent               Agent        `yaml:"agent"`
-	Model               model.Config `yaml:"model"`
-	Environment         Environment  `yaml:"environment"`
+	Task        string       `yaml:"task"`
+	Agent       Agent        `yaml:"agent"`
+	Model       model.Config `yaml:"model"`
+	Environment Environment  `yaml:"environment"`
 }
 
 // Defaults returns the values used when a file omits them.

@@ -79,7 +79,7 @@ func TestTextProtocolBadPattern(t *testing.T) {
 }
 
 func containsStr(s, sub string) bool {
-	for i := 0; i < len(s) - len(sub) + 1; i++ {
+	for i := 0; i < len(s)-len(sub)+1; i++ {
 		if s[i:i+len(sub)] == sub {
 			return true
 		}

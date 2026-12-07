@@ -210,10 +210,10 @@ func TestDockerStartBuildsRunArgv(t *testing.T) {
 	// The fake daemon returns an empty container id, so NewDocker succeeds with
 	// an empty id; that is enough to inspect the argv it used to start.
 	d, err := NewDocker(Docker{
-		Image:       "img:1",
-		Cwd:         "/testbed",
-		Executable:  bin,
-		RunArgs:     []string{"--rm", "--platform", "linux/amd64"},
+		Image:        "img:1",
+		Cwd:          "/testbed",
+		Executable:   bin,
+		RunArgs:      []string{"--rm", "--platform", "linux/amd64"},
 		ContainerTTL: "1h",
 	})
 	if err != nil {

@@ -43,7 +43,7 @@ func TestParseUnknownTool(t *testing.T) {
 
 func TestClipKeepsBothEnds(t *testing.T) {
 	long := ""
-	for i := 0; i < ClipLimit * 2; i++ {
+	for i := 0; i < ClipLimit*2; i++ {
 		long += "x"
 	}
 	seen := observationText(map[string]any{
@@ -61,7 +61,7 @@ func TestClipKeepsBothEnds(t *testing.T) {
 
 func contains(s, sub string) bool {
 	return len(s) >= len(sub) && (func() bool {
-		for i := 0; i < len(s) - len(sub) + 1; i++ {
+		for i := 0; i < len(s)-len(sub)+1; i++ {
 			if s[i:i+len(sub)] == sub {
 				return true
 			}

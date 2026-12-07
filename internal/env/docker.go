@@ -10,16 +10,16 @@ import "time"
 // This mirrors upstream: start once with `docker run -d`, then `docker exec`
 // per action so state (edits, installed packages) persists between steps.
 type Docker struct {
-	ContainerID string
-	Image       string
-	Cwd         string
-	Env         map[string]string
-	ForwardEnv  []string
-	Timeout     time.Duration
-	Interpreter []string
-	Executable  string
-	RunArgs     []string
-	PullTimeout time.Duration
+	ContainerID  string
+	Image        string
+	Cwd          string
+	Env          map[string]string
+	ForwardEnv   []string
+	Timeout      time.Duration
+	Interpreter  []string
+	Executable   string
+	RunArgs      []string
+	PullTimeout  time.Duration
 	ContainerTTL string
 }
 

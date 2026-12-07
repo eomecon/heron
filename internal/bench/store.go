@@ -125,7 +125,7 @@ func (s *Store) Done() map[string]bool {
 		return map[string]bool{}
 	}
 	out := map[string]bool{}
-	for id, _ := range all {
+	for id := range all {
 		out[id] = true
 	}
 	return out
