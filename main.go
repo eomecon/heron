@@ -379,16 +379,7 @@ flags:
 }
 
 func printConfig(cfg config.Config) {
-	fmt.Printf("task: %s\n", cfg.Task)
-	fmt.Printf("agent.step_limit: %d\n", cfg.Agent.StepLimit)
-	fmt.Printf("agent.cost_limit: %.2f\n", cfg.Agent.CostLimit)
-	fmt.Printf("agent.mode: %s\n", cfg.Agent.Mode)
-	fmt.Printf("agent.output_path: %s\n", cfg.Agent.OutputPath)
-	fmt.Printf("agent.action_protocol: %s\n", cfg.Agent.ActionProtocol)
-	fmt.Printf("model.transport: %s\n", cfg.Model.Transport)
-	fmt.Printf("model.name: %s\n", cfg.Model.Name)
-	fmt.Printf("model.base_url: %s\n", cfg.Model.BaseURL)
-	fmt.Printf("model.api_key_env: %s\n", cfg.Model.APIKeyEnv)
-	fmt.Printf("model.temperature: %v\n", cfg.Model.Temperature)
-	fmt.Printf("environment.timeout: %d\n", cfg.Environment.Timeout)
+	for _, line := range config.Dump(cfg) {
+		fmt.Println(line)
+	}
 }
