@@ -249,7 +249,11 @@ func run(cfg config.Config) {
 		fmt.Println(submission)
 	}
 	if cfg.Agent.OutputPath != "" {
-		fmt.Fprintf(os.Stderr, "[heron] trajectory: %s\n", cfg.Agent.OutputPath)
+		if a.SaveError != "" {
+			fmt.Fprintf(os.Stderr, "[heron] trajectory was not written: %s\n", a.SaveError)
+		} else {
+			fmt.Fprintf(os.Stderr, "[heron] trajectory: %s\n", cfg.Agent.OutputPath)
+		}
 	}
 	if status != "Submitted" {
 		os.Exit(1)

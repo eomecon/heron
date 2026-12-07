@@ -37,7 +37,7 @@ func NewStore(dir string) (*Store, error) {
 	return &Store{Dir: dir, Statuses: map[string][]string{}}, nil
 }
 
-// InstanceDir is where one instance's trajectory and artefacts live.
+// InstanceDir is where one instance's trajectory and artifacts live.
 func (s *Store) InstanceDir(instanceID string) string {
 	return filepath.Join(s.Dir, sanitize(instanceID))
 }
@@ -50,9 +50,13 @@ func (s *Store) Prepare(instanceID string) error {
 	if err := os.MkdirAll(s.InstanceDir(instanceID), 0o755); err != nil {
 		return err
 	}
-	s.removePredLocked(instanceID)
+	if err := s.removePredLocked(instanceID); err != nil {
+		return err
+	}
 	traj := filepath.Join(s.InstanceDir(instanceID), sanitize(instanceID)+".traj.json")
-	os.Remove(traj)
+	if err := os.Remove(traj); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return nil
 }
 
@@ -69,16 +73,16 @@ func (s *Store) SavePred(p Pred) error {
 	return s.writePredsLocked(all)
 }
 
-func (s *Store) removePredLocked(instanceID string) {
+func (s *Store) removePredLocked(instanceID string) error {
 	all, err := s.readPredsLocked()
 	if err != nil {
-		return
+		return err
 	}
 	if _, ok := all[instanceID]; !ok {
-		return
+		return nil
 	}
 	delete(all, instanceID)
-	s.writePredsLocked(all)
+	return s.writePredsLocked(all)
 }
 
 func (s *Store) predsPath() string {
@@ -104,7 +108,7 @@ func (s *Store) readPredsLocked() (map[string]Pred, error) {
 }
 
 func (s *Store) writePredsLocked(all map[string]Pred) error {
-	// Marshalling a map sorts keys, so the file is stable across runs.
+	// Marshaling a map sorts keys, so the file is stable across runs.
 	raw, err := jsonx.MarshalIndent(all, "", "  ")
 	if err != nil {
 		return errors.New("encoding preds.json: " + err.Error())

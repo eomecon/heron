@@ -224,7 +224,10 @@ func doOnce(client *http.Client, cfg Config, url string, body []byte) ([]byte, b
 		return nil, true, errors.New("request failed: " + err.Error())
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
+	raw, readErr := io.ReadAll(resp.Body)
+	if readErr != nil {
+		return nil, true, errors.New("reading response: " + readErr.Error())
+	}
 
 	if resp.StatusCode == 200 {
 		return raw, false, nil

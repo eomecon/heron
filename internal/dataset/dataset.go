@@ -99,6 +99,7 @@ func loadFile(path string) ([]Instance, error) {
 	if err != nil {
 		return nil, errors.New("opening dataset " + path + ": " + err.Error())
 	}
+	//nolint:errcheck // a read-only file's Close cannot lose data
 	defer f.Close()
 
 	// A JSON array is accepted too, so a downloaded file needs no conversion.
@@ -126,10 +127,10 @@ func loadFile(path string) ([]Instance, error) {
 		}
 		var inst Instance
 		if e := jsonx.Unmarshal([]byte(line), &inst); e != nil {
-			return nil, errors.New(fmt.Sprintf("%s:%d: %v", path, lineNo, e))
+			return nil, fmt.Errorf("%s:%d: %w", path, lineNo, e)
 		}
 		if inst.InstanceID == "" {
-			return nil, errors.New(fmt.Sprintf("%s:%d: missing instance_id", path, lineNo))
+			return nil, fmt.Errorf("%s:%d: missing instance_id", path, lineNo)
 		}
 		out = append(out, inst)
 	}
@@ -169,8 +170,11 @@ func loadHF(datasetID, split string) ([]Instance, error) {
 		if err != nil {
 			return nil, errors.New("fetching dataset: " + err.Error())
 		}
-		raw, _ := io.ReadAll(resp.Body)
+		raw, readErr := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if readErr != nil {
+			return nil, errors.New("reading dataset response: " + readErr.Error())
+		}
 		if resp.StatusCode != 200 {
 			return nil, errors.New("fetching dataset: http " + strconv.Itoa(resp.StatusCode) + ": " + snippet(string(raw)))
 		}

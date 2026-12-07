@@ -1,8 +1,10 @@
 package env
 
 import "errors"
+import "io"
 import "os"
 import "os/exec"
+import "strconv"
 import "strings"
 import "time"
 
@@ -68,8 +70,20 @@ func NewDocker(cfg Docker) (*Docker, error) {
 func shortID() string {
 	b := make([]byte, 4)
 	if f, err := os.Open("/dev/urandom"); err == nil {
-		f.Read(b)
+		// A short read leaves zeros behind, which would give every container
+		// the same name. Fall back to the clock instead of reusing it.
+		if _, err := io.ReadFull(f, b); err != nil {
+			b = b[:0]
+		}
+		//nolint:errcheck // a read-only file's Close cannot lose data
 		f.Close()
+	}
+	if len(b) == 0 {
+		b = []byte(strconv.FormatInt(time.Now().UnixNano(), 16))
+		for len(b) < 4 {
+			b = append(b, 0)
+		}
+		b = b[len(b)-4:]
 	}
 	const hex = "0123456789abcdef"
 	out := make([]byte, 8)
@@ -132,10 +146,16 @@ func runHost(executable string, args []string, timeout time.Duration) (string, e
 	case err := <-done:
 		return out.String(), err
 	case <-time.After(timeout):
+		killErr := error(nil)
 		if cmd.Process != nil {
-			cmd.Process.Kill()
+			killErr = cmd.Process.Kill()
 		}
+		// Wait for the goroutine to drain so no child outlives this call.
+		//nolint:errcheck // the result is irrelevant: the timeout already happened
 		<-done
+		if killErr != nil {
+			return out.String(), errors.New("timed out after " + timeout.String() + ": killing the process failed: " + killErr.Error())
+		}
 		return out.String(), errors.New("timed out after " + timeout.String())
 	}
 }
@@ -145,7 +165,9 @@ func (d *Docker) Close() {
 	if d.ContainerID == "" {
 		return
 	}
-	runHost(d.Executable, []string{"rm", "-f", d.ContainerID}, 60*time.Second)
+	// A failure to remove the container is not actionable here: the run is
+	// over either way, and the caller has no way to recover from it.
+	_, _ = runHost(d.Executable, []string{"rm", "-f", d.ContainerID}, 60*time.Second)
 	d.ContainerID = ""
 }
 

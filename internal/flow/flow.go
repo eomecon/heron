@@ -1,5 +1,7 @@
 package flow
 
+import "errors"
+
 import "github.com/eomecon/heron/internal/msg"
 
 // InterruptAgentFlow is raised to stop the loop after appending messages.
@@ -18,9 +20,20 @@ type Submitted struct {
 	Submission string
 }
 
+// Error gives the pointer type a direct error implementation, so a Submitted
+// can be wrapped with fmt.Errorf("...: %w", err).
+func (e *Submitted) Error() string {
+	return "interrupt agent flow"
+}
+
 // LimitsExceeded means a step/cost budget ran out.
 type LimitsExceeded struct {
 	*InterruptAgentFlow
+}
+
+// Error gives the pointer type a direct error implementation.
+func (e *LimitsExceeded) Error() string {
+	return "interrupt agent flow"
 }
 
 // TimeExceeded means the wall clock ran out.
@@ -28,14 +41,30 @@ type TimeExceeded struct {
 	*InterruptAgentFlow
 }
 
+// Error gives the pointer type a direct error implementation.
+func (e *TimeExceeded) Error() string {
+	return "interrupt agent flow"
+}
+
 // UserInterruption means a human took over.
 type UserInterruption struct {
 	*InterruptAgentFlow
 }
 
+// Error gives the pointer type a direct error implementation.
+func (e *UserInterruption) Error() string {
+	return "interrupt agent flow"
+}
+
 // FormatError means the model output was unusable.
 type FormatError struct {
 	*InterruptAgentFlow
+}
+
+// Error gives the pointer type a direct error implementation, so a
+// FormatError can be wrapped with fmt.Errorf("...: %w", err).
+func (e *FormatError) Error() string {
+	return "interrupt agent flow"
 }
 
 func base(msgs ...map[string]any) *InterruptAgentFlow {
@@ -111,26 +140,39 @@ func NewFormatErrorWithMsg(m msg.Message) error {
 }
 
 // MessagesOf returns the messages attached to an interrupt, or nil.
+// It unwraps, so a wrapped interrupt still carries its messages.
 func MessagesOf(err error) []map[string]any {
-	switch e := err.(type) {
-	case *Submitted:
-		return e.InterruptAgentFlow.Messages
-	case *LimitsExceeded:
-		return e.InterruptAgentFlow.Messages
-	case *TimeExceeded:
-		return e.InterruptAgentFlow.Messages
-	case *UserInterruption:
-		return e.InterruptAgentFlow.Messages
-	case *FormatError:
-		return e.InterruptAgentFlow.Messages
-	case *InterruptAgentFlow:
-		return e.Messages
+	var flow *InterruptAgentFlow
+	if errors.As(err, &flow) {
+		return flow.Messages
+	}
+	// The concrete interrupt types embed InterruptAgentFlow, so errors.As
+	// against the embedded type does not match them. Check each one.
+	var submitted *Submitted
+	if errors.As(err, &submitted) {
+		return submitted.Messages
+	}
+	var limits *LimitsExceeded
+	if errors.As(err, &limits) {
+		return limits.Messages
+	}
+	var timeout *TimeExceeded
+	if errors.As(err, &timeout) {
+		return timeout.Messages
+	}
+	var interruption *UserInterruption
+	if errors.As(err, &interruption) {
+		return interruption.Messages
+	}
+	var formatErr *FormatError
+	if errors.As(err, &formatErr) {
+		return formatErr.Messages
 	}
 	return nil
 }
 
 // IsFormatError reports whether err is a format error.
 func IsFormatError(err error) bool {
-	_, ok := err.(*FormatError)
-	return ok
+	var formatErr *FormatError
+	return errors.As(err, &formatErr)
 }

@@ -29,7 +29,6 @@ type Config struct {
 type Chat struct {
 	cfg    Config
 	client *http.Client
-	envKey func(string) string
 }
 
 // resolveConfig applies transport defaults and resolves the API key.

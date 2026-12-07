@@ -197,6 +197,9 @@ func (r *Runner) processOne(inst dataset.Instance) {
 		exit := a.Task(inst.ProblemStatement, inst.Vars())
 		status = strOf(exit["exit_status"])
 		submission = strOf(exit["submission"])
+		if a.SaveError != "" {
+			r.log("[" + id + "] trajectory was not written: " + a.SaveError)
+		}
 		r.addCost(a.Cost)
 	}()
 

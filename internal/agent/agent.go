@@ -57,6 +57,11 @@ type Agent struct {
 	FmtErrors int
 	started   time.Time
 
+	// SaveError records why the last trajectory write failed, if it did.
+	// It is surfaced in the serialized data so a lost trajectory is visible
+	// instead of silent.
+	SaveError string
+
 	// Hooks let the CLI observe and intervene without forking the loop.
 	OnMessage func(m msg.Message)
 	Confirm   func(commands []string) (bool, string)
@@ -120,7 +125,11 @@ func (a *Agent) Task(task string, extraVars map[string]any) map[string]any {
 					WithExtra("submission", ""))
 			}
 		}
-		a.Save(a.cfg.OutputPath)
+		if _, err := a.Save(a.cfg.OutputPath); err != nil {
+			// A lost trajectory is not the same as a failed task: keep the
+			// original exit status but record why the file is missing.
+			a.SaveError = err.Error()
+		}
 		if a.last().Role() == "exit" {
 			break
 		}
@@ -334,6 +343,9 @@ func (a *Agent) Serialize() map[string]any {
 		"exit_status":   ex["exit_status"],
 		"submission":    ex["submission"],
 	}
+	if a.SaveError != "" {
+		agentInfo["save_error"] = a.SaveError
+	}
 
 	out := map[string]any{
 		"info":              agentInfo,
@@ -346,20 +358,26 @@ func (a *Agent) Serialize() map[string]any {
 }
 
 // Save writes the trajectory when a path is configured.
-func (a *Agent) Save(path string) map[string]any {
+// It returns the serialized data and any write error, so callers can report
+// a lost trajectory instead of silently dropping it.
+func (a *Agent) Save(path string) (map[string]any, error) {
 	data := a.Serialize()
 	if path == "" {
-		return data
+		return data, nil
 	}
 	raw, err := jsonx.MarshalIndent(data, "", "  ")
 	if err != nil {
-		return data
+		return data, err
 	}
 	if i := strings.LastIndex(path, "/"); i > 0 {
-		os.MkdirAll(path[:i], 0o755)
+		if e := os.MkdirAll(path[:i], 0o755); e != nil {
+			return data, e
+		}
 	}
-	os.WriteFile(path, raw, 0o644)
-	return data
+	if e := os.WriteFile(path, raw, 0o644); e != nil {
+		return data, e
+	}
+	return data, nil
 }
 
 // deepMerge merges src into dst, recursing on maps.

@@ -1,0 +1,46 @@
+# golangci-lint configuration for heron.
+#
+# The linter must be built with the same Go version as the project (go.mod
+# says 1.27); an older golangci-lint refuses to load the config at all.
+version: "2"
+
+run:
+  timeout: 5m
+  modules-download-mode: readonly
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - misspell
+    - unconvert
+    - gocritic
+
+  settings:
+    errcheck:
+      # A close on a file we only read cannot lose data worth reporting.
+      exclude-functions:
+        - (io.Closer).Close
+        - os.Remove
+        - os.Unsetenv
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    gocritic:
+      disabled-checks:
+        # The agent loop branches on three ordered outcomes; a switch would
+        # not read better than the if/else chain that names them.
+        - ifElseChain
+    misspell:
+      locale: US
+
+  exclusions:
+    # Tests routinely ignore errors on fakes (a fake provider's Write, a
+    # throwaway temp file's Close). Those are not defects.
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - bodyclose
+          - gocritic
