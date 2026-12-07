@@ -1,7 +1,7 @@
 package dataset
 
 import "bufio"
-import stdjson "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 import "errors"
 import "fmt"
 import "io"
@@ -14,23 +14,25 @@ import "strconv"
 import "strings"
 import "time"
 
+import "github.com/expr-lang/expr"
+
 // Instance is one benchmark task, keeping the SWE-bench field names so a
 // downloaded row and a local JSONL line parse into the same struct.
 type Instance struct {
-	InstanceID          string `json:"instance_id"`
-	Repo                string `json:"repo"`
-	BaseCommit          string `json:"base_commit"`
-	ProblemStatement    string `json:"problem_statement"`
-	Patch               string `json:"patch"`
-	TestPatch           string `json:"test_patch"`
-	Version             string `json:"version"`
-	EnvironmentSetup    string `json:"environment_setup_commit"`
-	FailToPass          string `json:"FAIL_TO_PASS"`
-	PassToPass          string `json:"PASS_TO_PASS"`
-	HintsText           string `json:"hints_text"`
-	CreatedAt           string `json:"created_at"`
-	ImageName           string `json:"image_name"`
-	DockerImage         string `json:"docker_image"`
+	InstanceID       string `json:"instance_id"`
+	Repo             string `json:"repo"`
+	BaseCommit       string `json:"base_commit"`
+	ProblemStatement string `json:"problem_statement"`
+	Patch            string `json:"patch"`
+	TestPatch        string `json:"test_patch"`
+	Version          string `json:"version"`
+	EnvironmentSetup string `json:"environment_setup_commit"`
+	FailToPass       string `json:"FAIL_TO_PASS"`
+	PassToPass       string `json:"PASS_TO_PASS"`
+	HintsText        string `json:"hints_text"`
+	CreatedAt        string `json:"created_at"`
+	ImageName        string `json:"image_name"`
+	DockerImage      string `json:"docker_image"`
 }
 
 // Subsets maps the short names upstream accepts onto dataset paths.
@@ -63,16 +65,16 @@ func (i Instance) ImageNameFor() string {
 // {{instance_id}}, {{repo}}, {{problem_statement}} and so on.
 func (i Instance) Vars() map[string]any {
 	return map[string]any{
-		"instance_id":        i.InstanceID,
-		"repo":               i.Repo,
-		"base_commit":        i.BaseCommit,
-		"problem_statement":  i.ProblemStatement,
-		"version":            i.Version,
-		"hints_text":         i.HintsText,
-		"fail_to_pass":       i.FailToPass,
-		"pass_to_pass":       i.PassToPass,
-		"created_at":         i.CreatedAt,
-		"environment_setup":  i.EnvironmentSetup,
+		"instance_id":       i.InstanceID,
+		"repo":              i.Repo,
+		"base_commit":       i.BaseCommit,
+		"problem_statement": i.ProblemStatement,
+		"version":           i.Version,
+		"hints_text":        i.HintsText,
+		"fail_to_pass":      i.FailToPass,
+		"pass_to_pass":      i.PassToPass,
+		"created_at":        i.CreatedAt,
+		"environment_setup": i.EnvironmentSetup,
 	}
 }
 
@@ -106,7 +108,7 @@ func loadFile(path string) ([]Instance, error) {
 			return nil, errors.New("reading " + path + ": " + err.Error())
 		}
 		var list []Instance
-		if e := stdjson.Unmarshal(raw, &list); e != nil {
+		if e := jsonx.Unmarshal(raw, &list); e != nil {
 			return nil, errors.New("parsing " + path + ": " + e.Error())
 		}
 		return list, nil
@@ -123,7 +125,7 @@ func loadFile(path string) ([]Instance, error) {
 			continue
 		}
 		var inst Instance
-		if e := stdjson.Unmarshal([]byte(line), &inst); e != nil {
+		if e := jsonx.Unmarshal([]byte(line), &inst); e != nil {
 			return nil, errors.New(fmt.Sprintf("%s:%d: %v", path, lineNo, e))
 		}
 		if inst.InstanceID == "" {
@@ -174,7 +176,7 @@ func loadHF(datasetID, split string) ([]Instance, error) {
 		}
 
 		var page hfPage
-		if e := stdjson.Unmarshal(raw, &page); e != nil {
+		if e := jsonx.Unmarshal(raw, &page); e != nil {
 			return nil, errors.New("parsing dataset page: " + e.Error())
 		}
 		if len(page.Rows) == 0 {
@@ -204,7 +206,8 @@ func snippet(s string) string {
 
 // Select applies filter / slice / shuffle in the same order as upstream:
 // shuffle first (seeded, so runs are comparable), then filter, then slice.
-func Select(instances []Instance, filterSpec string, sliceSpec string, shuffle bool) ([]Instance, error) {
+// filterExpr is an expr-lang expression that can reference instance fields.
+func Select(instances []Instance, filterSpec string, filterExpr string, sliceSpec string, shuffle bool) ([]Instance, error) {
 	out := make([]Instance, len(instances))
 	copy(out, instances)
 
@@ -219,6 +222,27 @@ func Select(instances []Instance, filterSpec string, sliceSpec string, shuffle b
 		}
 	}
 
+	// Apply expr filter first (more flexible than regex)
+	if filterExpr != "" {
+		program, err := expr.Compile(filterExpr, expr.Env(map[string]any{}))
+		if err != nil {
+			return nil, errors.New("bad --filter-expr: " + err.Error())
+		}
+		kept := make([]Instance, 0, len(out))
+		for _, inst := range out {
+			env := inst.Vars()
+			result, err := expr.Run(program, env)
+			if err != nil {
+				return nil, errors.New("expr evaluation failed: " + err.Error())
+			}
+			if match, ok := result.(bool); ok && match {
+				kept = append(kept, inst)
+			}
+		}
+		out = kept
+	}
+
+	// Then apply regex filter (backward compatible)
 	if filterSpec != "" {
 		re, err := regexp.Compile(filterSpec)
 		if err != nil {

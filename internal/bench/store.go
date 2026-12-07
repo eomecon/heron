@@ -1,6 +1,6 @@
 package bench
 
-import stdjson "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 import "errors"
 import "os"
 import "path/filepath"
@@ -97,7 +97,7 @@ func (s *Store) readPredsLocked() (map[string]Pred, error) {
 	if len(strings.TrimSpace(string(raw))) == 0 {
 		return out, nil
 	}
-	if e := stdjson.Unmarshal(raw, &out); e != nil {
+	if e := jsonx.Unmarshal(raw, &out); e != nil {
 		return out, errors.New("parsing preds.json: " + e.Error())
 	}
 	return out, nil
@@ -105,7 +105,7 @@ func (s *Store) readPredsLocked() (map[string]Pred, error) {
 
 func (s *Store) writePredsLocked(all map[string]Pred) error {
 	// Marshalling a map sorts keys, so the file is stable across runs.
-	raw, err := stdjson.MarshalIndent(all, "", "  ")
+	raw, err := jsonx.MarshalIndent(all, "", "  ")
 	if err != nil {
 		return errors.New("encoding preds.json: " + err.Error())
 	}
@@ -184,7 +184,7 @@ func (s *Store) WriteReport(name string) error {
 		"instances_by_exit_status": s.Statuses,
 		"completed":                len(s.order),
 	}
-	raw, err := stdjson.MarshalIndent(payload, "", "  ")
+	raw, err := jsonx.MarshalIndent(payload, "", "  ")
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 package bench
 
-import "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 import "fmt"
 import "net/http"
 import "net/http/httptest"
@@ -17,14 +17,14 @@ func benchProvider(t *testing.T) *httptest.Server {
 	var n int64
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
-		json.NewDecoder(r.Body).Decode(&body)
+		jsonx.NewDecoder(r.Body).Decode(&body)
 		i := atomic.AddInt64(&n, 1)
 		w.Header().Set("Content-Type", "application/json")
 		cmd := "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT; echo ''"
 		if i == 1 {
 			cmd = "true"
 		}
-		args, _ := json.Marshal(map[string]string{"command": cmd})
+		args, _ := jsonx.Marshal(map[string]string{"command": cmd})
 		fmt.Fprintf(w, `{"choices":[{"message":{"content":"working","tool_calls":[{"id":"c%d","type":"function","function":{"name":"bash","arguments":%q}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}`, i, string(args))
 	}))
 }
@@ -38,7 +38,7 @@ func writeInstances(t *testing.T, ids ...string) string {
 	}
 	defer f.Close()
 	for _, id := range ids {
-		row, _ := json.Marshal(map[string]any{
+		row, _ := jsonx.Marshal(map[string]any{
 			"instance_id":       id,
 			"repo":              "r/r",
 			"base_commit":       "abc",
@@ -91,7 +91,7 @@ func TestRunnerProcessesEveryInstance(t *testing.T) {
 		t.Fatalf("reading preds: %v", err)
 	}
 	var preds map[string]Pred
-	json.Unmarshal(raw, &preds)
+	jsonx.Unmarshal(raw, &preds)
 	if len(preds) != 2 {
 		t.Fatalf("predictions = %d, want 2", len(preds))
 	}
@@ -124,7 +124,7 @@ func TestRunnerWritesTrajectories(t *testing.T) {
 		t.Fatalf("reading trajectory: %v", err)
 	}
 	var data map[string]any
-	json.Unmarshal(raw, &data)
+	jsonx.Unmarshal(raw, &data)
 	if data["trajectory_format"] != "mini-swe-agent-1.1" {
 		t.Fatalf("format = %v", data["trajectory_format"])
 	}
@@ -149,7 +149,7 @@ func TestRunnerInjectsInstanceVariables(t *testing.T) {
 
 	raw, _ := os.ReadFile(filepath.Join(outDir, "a__a-1", "a__a-1.traj.json"))
 	var data map[string]any
-	json.Unmarshal(raw, &data)
+	jsonx.Unmarshal(raw, &data)
 	user := data["messages"].([]any)[1].(map[string]any)["content"].(string)
 	if !contains(user, "task a__a-1 in r/r: fix a__a-1") {
 		t.Fatalf("instance fields were not substituted: %q", user)
@@ -173,7 +173,7 @@ func TestRunnerSkipsExisting(t *testing.T) {
 	// The existing prediction must survive untouched, and only b is added.
 	raw, _ := os.ReadFile(filepath.Join(outDir, "preds.json"))
 	var preds map[string]Pred
-	json.Unmarshal(raw, &preds)
+	jsonx.Unmarshal(raw, &preds)
 	if preds["a__a-1"].ModelPatch != "done" {
 		t.Fatalf("existing patch was overwritten: %q", preds["a__a-1"].ModelPatch)
 	}
@@ -198,7 +198,7 @@ func TestRunnerRedoExisting(t *testing.T) {
 
 	raw, _ := os.ReadFile(filepath.Join(outDir, "preds.json"))
 	var preds map[string]Pred
-	json.Unmarshal(raw, &preds)
+	jsonx.Unmarshal(raw, &preds)
 	if preds["a__a-1"].ModelPatch == "stale" {
 		t.Fatal("--redo-existing did not rerun the instance")
 	}
@@ -243,7 +243,7 @@ func TestRunnerHandlesBrokenInstance(t *testing.T) {
 
 	raw, _ := os.ReadFile(filepath.Join(outDir, "preds.json"))
 	var preds map[string]Pred
-	json.Unmarshal(raw, &preds)
+	jsonx.Unmarshal(raw, &preds)
 	if len(preds) != 1 {
 		t.Fatalf("a failed instance produced no prediction row")
 	}

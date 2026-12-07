@@ -1,6 +1,6 @@
 package msg
 
-import stdjson "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 
 // Message is one raw model message: role/content plus any extra keys.
 // Keeping it a map (not a struct) means provider-specific fields such as
@@ -35,7 +35,7 @@ func (m Message) ContentString() string {
 	case string:
 		return v
 	}
-	b, err := stdjson.Marshal(m["content"])
+	b, err := jsonx.Marshal(m["content"])
 	if err != nil {
 		return ""
 	}
@@ -96,6 +96,6 @@ func WireAll(msgs []Message) []Message {
 
 // Dump renders messages as JSON (used by tests and debugging).
 func Dump(msgs ...Message) string {
-	b, _ := stdjson.Marshal(msgs)
+	b, _ := jsonx.Marshal(msgs)
 	return string(b)
 }

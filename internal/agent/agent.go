@@ -1,7 +1,7 @@
 package agent
 
 import "os"
-import stdjson "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 import "regexp"
 import "strconv"
 import "strings"
@@ -58,9 +58,9 @@ type Agent struct {
 	started   time.Time
 
 	// Hooks let the CLI observe and intervene without forking the loop.
-	OnMessage  func(m msg.Message)
-	Confirm    func(commands []string) (bool, string)
-	OnExitAsk  func(submission string) (string, bool)
+	OnMessage func(m msg.Message)
+	Confirm   func(commands []string) (bool, string)
+	OnExitAsk func(submission string) (string, bool)
 	// HumanPrompt supplies a command in human mode. Returning ok=false stops.
 	HumanPrompt func() (string, bool)
 }
@@ -321,12 +321,12 @@ func (a *Agent) Serialize() map[string]any {
 		},
 		"config": map[string]any{
 			"agent": map[string]any{
-				"step_limit":                 a.cfg.StepLimit,
-				"cost_limit":                 a.cfg.CostLimit,
-				"wall_time_limit_seconds":    a.cfg.WallTimeLimit,
+				"step_limit":                    a.cfg.StepLimit,
+				"cost_limit":                    a.cfg.CostLimit,
+				"wall_time_limit_seconds":       a.cfg.WallTimeLimit,
 				"max_consecutive_format_errors": a.cfg.MaxConsecutiveFmtErr,
-				"output_path":                a.cfg.OutputPath,
-				"mode":                       a.cfg.Mode,
+				"output_path":                   a.cfg.OutputPath,
+				"mode":                          a.cfg.Mode,
 			},
 			"agent_type": "heron/internal/agent.Agent",
 		},
@@ -336,9 +336,9 @@ func (a *Agent) Serialize() map[string]any {
 	}
 
 	out := map[string]any{
-		"info":               agentInfo,
-		"messages":           a.Msgs,
-		"trajectory_format":  "mini-swe-agent-1.1",
+		"info":              agentInfo,
+		"messages":          a.Msgs,
+		"trajectory_format": "mini-swe-agent-1.1",
 	}
 	deepMerge(out, a.Mdl.Serialize())
 	deepMerge(out, a.Env.Serialize())
@@ -351,7 +351,7 @@ func (a *Agent) Save(path string) map[string]any {
 	if path == "" {
 		return data
 	}
-	raw, err := stdjson.MarshalIndent(data, "", "  ")
+	raw, err := jsonx.MarshalIndent(data, "", "  ")
 	if err != nil {
 		return data
 	}
@@ -418,7 +418,7 @@ func toText(v any) string {
 	case bool:
 		return strconv.FormatBool(t)
 	}
-	b, err := stdjson.Marshal(v)
+	b, err := jsonx.Marshal(v)
 	if err != nil {
 		return ""
 	}

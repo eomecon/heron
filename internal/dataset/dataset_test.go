@@ -96,7 +96,7 @@ func mkIDs(ids ...string) []Instance {
 }
 
 func TestSelectFilter(t *testing.T) {
-	got, err := Select(mkIDs("django__django-1", "astropy__astropy-2", "django__django-3"), "^django", "", false)
+	got, err := Select(mkIDs("django__django-1", "astropy__astropy-2", "django__django-3"), "^django", "", "", false)
 	if err != nil {
 		t.Fatalf("Select: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestSelectSlice(t *testing.T) {
 		{"0:99", 5},
 	}
 	for _, c := range cases {
-		got, err := Select(mkIDs("a", "b", "c", "d", "e"), "", c.spec, false)
+		got, err := Select(mkIDs("a", "b", "c", "d", "e"), "", "", c.spec, false)
 		if err != nil {
 			t.Fatalf("%q: %v", c.spec, err)
 		}
@@ -128,13 +128,13 @@ func TestSelectSlice(t *testing.T) {
 }
 
 func TestSelectBadInput(t *testing.T) {
-	if _, err := Select(mkIDs("a"), "[unclosed", "", false); err == nil {
+	if _, err := Select(mkIDs("a"), "[unclosed", "", "", false); err == nil {
 		t.Fatal("expected a regex error")
 	}
-	if _, err := Select(mkIDs("a"), "", "x:y", false); err == nil {
+	if _, err := Select(mkIDs("a"), "", "", "x:y", false); err == nil {
 		t.Fatal("expected a slice error")
 	}
-	if _, err := Select(mkIDs("a"), "", "3:1", false); err == nil {
+	if _, err := Select(mkIDs("a"), "", "", "3:1", false); err == nil {
 		t.Fatal("expected an error for a reversed slice")
 	}
 }
@@ -144,8 +144,8 @@ func TestSelectShuffleIsDeterministic(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		ids = append(ids, "inst-"+itoa(i))
 	}
-	first, _ := Select(mkIDs(ids...), "", "", true)
-	second, _ := Select(mkIDs(ids...), "", "", true)
+	first, _ := Select(mkIDs(ids...), "", "", "", true)
+	second, _ := Select(mkIDs(ids...), "", "", "", true)
 	for i := 0; i < len(first); i++ {
 		if first[i].InstanceID != second[i].InstanceID {
 			t.Fatal("shuffle is not deterministic")

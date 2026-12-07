@@ -1,6 +1,6 @@
 package action
 
-import stdjson "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 import "strings"
 import "github.com/eomecon/heron/internal/msg"
 
@@ -43,7 +43,7 @@ func ParseResponses(items []map[string]any) ([]map[string]any, string) {
 		args := map[string]any{}
 		rawArgs, _ := call["arguments"].(string)
 		if rawArgs != "" {
-			if e := stdjson.Unmarshal([]byte(rawArgs), &args); e != nil {
+			if e := jsonx.Unmarshal([]byte(rawArgs), &args); e != nil {
 				errMsg.WriteString("Error parsing tool call arguments: " + e.Error() + ".")
 			}
 		}

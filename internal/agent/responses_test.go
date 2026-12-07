@@ -1,6 +1,6 @@
 package agent
 
-import "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 import "fmt"
 import "net/http"
 import "net/http/httptest"
@@ -16,7 +16,7 @@ func responsesProvider(t *testing.T, replies []string) *httptest.Server {
 	var n int64
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
-		json.NewDecoder(r.Body).Decode(&body)
+		jsonx.NewDecoder(r.Body).Decode(&body)
 		i := int(atomic.AddInt64(&n, 1)) - 1
 		if i >= len(replies) {
 			i = len(replies) - 1
@@ -27,7 +27,7 @@ func responsesProvider(t *testing.T, replies []string) *httptest.Server {
 }
 
 func respCall(callID, command, status, incomplete string) string {
-	args, _ := json.Marshal(map[string]string{"command": command})
+	args, _ := jsonx.Marshal(map[string]string{"command": command})
 	body := map[string]any{
 		"object": "response",
 		"status": status,
@@ -49,7 +49,7 @@ func respCall(callID, command, status, incomplete string) string {
 	if incomplete != "" {
 		body["incomplete_details"] = map[string]any{"reason": incomplete}
 	}
-	raw, _ := json.Marshal(body)
+	raw, _ := jsonx.Marshal(body)
 	return string(raw)
 }
 
@@ -66,7 +66,7 @@ func respText(text string) string {
 		},
 		"usage": map[string]any{"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
 	}
-	raw, _ := json.Marshal(body)
+	raw, _ := jsonx.Marshal(body)
 	return string(raw)
 }
 

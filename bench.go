@@ -14,6 +14,7 @@ type benchFlags struct {
 	subset       string
 	split        string
 	filter       string
+	filterExpr   string
 	slice        string
 	shuffle      bool
 	redoExisting bool
@@ -33,6 +34,7 @@ func parseBenchFlags(args []string) (benchFlags, error) {
 	fs.StringVar(&f.subset, "subset", "lite", "SWE-bench subset name or a path to a JSONL/JSON file")
 	fs.StringVar(&f.split, "split", "dev", "dataset split")
 	fs.StringVar(&f.filter, "filter", "", "regex on instance_id")
+	fs.StringVar(&f.filterExpr, "filter-expr", "", "expr-lang expression for filtering (e.g. 'repo contains \"django\"')")
 	fs.StringVar(&f.slice, "slice", "", "slice of instances, e.g. 0:5")
 	fs.BoolVar(&f.shuffle, "shuffle", false, "shuffle before slicing (seeded)")
 	fs.BoolVar(&f.redoExisting, "redo-existing", false, "rerun instances that already have a prediction")

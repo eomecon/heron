@@ -1,6 +1,6 @@
 package bench
 
-import "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 import "os"
 import "path/filepath"
 import "testing"
@@ -23,7 +23,7 @@ func TestStoreSavePredMerges(t *testing.T) {
 		t.Fatalf("reading preds: %v", err)
 	}
 	var got map[string]Pred
-	if e := json.Unmarshal(raw, &got); e != nil {
+	if e := jsonx.Unmarshal(raw, &got); e != nil {
 		t.Fatalf("parsing preds: %v", e)
 	}
 	// Both rows must survive: a second save must not truncate the first.
@@ -46,7 +46,7 @@ func TestStoreOverwritesSameInstance(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(filepath.Join(dir, "preds.json"))
 	var got map[string]Pred
-	json.Unmarshal(raw, &got)
+	jsonx.Unmarshal(raw, &got)
 	if got["a-1"].ModelPatch != "new" {
 		t.Fatalf("patch = %q, want new", got["a-1"].ModelPatch)
 	}
@@ -106,7 +106,7 @@ func TestStoreWriteReport(t *testing.T) {
 		t.Fatalf("reading report: %v", err)
 	}
 	var got map[string]any
-	json.Unmarshal(raw, &got)
+	jsonx.Unmarshal(raw, &got)
 	if got["completed"].(float64) != 1 {
 		t.Fatalf("completed = %v", got["completed"])
 	}
@@ -140,7 +140,7 @@ func TestFilterDone(t *testing.T) {
 }
 
 func contains(s, sub string) bool {
-	for i := 0; i < len(s) - len(sub) + 1; i++ {
+	for i := 0; i < len(s)-len(sub)+1; i++ {
 		if s[i:i+len(sub)] == sub {
 			return true
 		}

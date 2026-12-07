@@ -1,12 +1,9 @@
 package action
 
-import stdjson "encoding/json"
 import "strings"
-import "github.com/eomecon/heron/internal/msg"
 
-// BashTool is the single tool exposed to the model.
-// Kept as a Domain Text literal so the schema is compiled and diff-able.
-var BashTool any = stdjson.RawMessage(`{"type":"function","function":{"name":"bash","description":"Execute a bash command","parameters":{"type":"object","properties":{"command":{"type":"string","description":"The bash command to execute"}},"required":["command"]}}}`)
+import "github.com/eomecon/heron/internal/jsonx"
+import "github.com/eomecon/heron/internal/msg"
 
 // ToolCall is the slice of a provider tool call we act on.
 type ToolCall struct {
@@ -28,7 +25,7 @@ func Parse(calls []ToolCall) ([]map[string]any, string) {
 		var errMsg strings.Builder
 		args := map[string]any{}
 		if tc.Function.Arguments != "" {
-			e := stdjson.Unmarshal([]byte(tc.Function.Arguments), &args)
+			e := jsonx.Unmarshal([]byte(tc.Function.Arguments), &args)
 			if e != nil {
 				errMsg.WriteString("Error parsing tool call arguments: " + e.Error() + ".")
 			}
@@ -90,7 +87,7 @@ func observationText(out map[string]any) string {
 	if exc != "" {
 		body["exception_info"] = exc
 	}
-	b, _ := stdjson.MarshalIndent(body, "", "  ")
+	b, _ := jsonx.MarshalIndent(body, "", "  ")
 	return string(b)
 }
 

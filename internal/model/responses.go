@@ -1,7 +1,7 @@
 package model
 
 import "errors"
-import stdjson "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 import "io"
 import "net/http"
 import "strconv"
@@ -62,7 +62,7 @@ func (r *Responses) Query(msgs []msg.Message) (msg.Message, error) {
 		return nil, err
 	}
 	var resp responsesBody
-	if e := stdjson.Unmarshal(raw, &resp); e != nil {
+	if e := jsonx.Unmarshal(raw, &resp); e != nil {
 		return nil, errors.New("decoding response: " + e.Error())
 	}
 
@@ -181,13 +181,13 @@ func (r *Responses) Serialize() map[string]any {
 
 // postJSON is the shared request/retry path for both transports.
 func postJSON(client *http.Client, cfg Config, path string, payload any) ([]byte, error) {
-	body, err := stdjson.Marshal(payload)
+	body, err := jsonx.Marshal(payload)
 	if err != nil {
 		return nil, errors.New("encoding request: " + err.Error())
 	}
 	url := strings.TrimRight(cfg.BaseURL, "/") + path
 	var lastErr error
-	for attempt := 0; attempt < cfg.MaxRetries + 1; attempt++ {
+	for attempt := 0; attempt < cfg.MaxRetries+1; attempt++ {
 		if attempt > 0 {
 			time.Sleep(backoffFor(attempt))
 		}

@@ -1,7 +1,7 @@
 package model
 
 import "errors"
-import stdjson "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 import "math/rand"
 import "net/http"
 import "time"
@@ -106,7 +106,7 @@ func (c *Chat) Query(msgs []msg.Message) (msg.Message, error) {
 		return nil, err
 	}
 	var resp chatResponse
-	if e := stdjson.Unmarshal(raw, &resp); e != nil {
+	if e := jsonx.Unmarshal(raw, &resp); e != nil {
 		return nil, errors.New("decoding response: " + e.Error())
 	}
 	if len(resp.Choices) == 0 {
@@ -135,8 +135,6 @@ func ToolCalls(m msg.Message) []action.ToolCall {
 	return nil
 }
 
-
-
 type Usage struct {
 	PromptTokens     int `json:"prompt_tokens"`
 	CompletionTokens int `json:"completion_tokens"`
@@ -149,7 +147,7 @@ type Usage struct {
 type chatResponse struct {
 	Choices []struct {
 		Message struct {
-			Content   string     `json:"content"`
+			Content   string            `json:"content"`
 			ToolCalls []action.ToolCall `json:"tool_calls"`
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"`

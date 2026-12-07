@@ -1,6 +1,6 @@
 package agent
 
-import "encoding/json"
+import "github.com/eomecon/heron/internal/jsonx"
 import "fmt"
 import "net/http"
 import "net/http/httptest"
@@ -17,7 +17,7 @@ func fakeProvider(t *testing.T, replies []string) *httptest.Server {
 	var n int64
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
-		json.NewDecoder(r.Body).Decode(&body)
+		jsonx.NewDecoder(r.Body).Decode(&body)
 		i := int(atomic.AddInt64(&n, 1)) - 1
 		if i >= len(replies) {
 			i = len(replies) - 1
@@ -27,9 +27,9 @@ func fakeProvider(t *testing.T, replies []string) *httptest.Server {
 	}))
 }
 
-// toolReply builds a provider reply with json.Marshal so quoting is always valid.
+// toolReply builds a provider reply with jsonx.Marshal so quoting is always valid.
 func toolReply(id, command string) string {
-	args, _ := json.Marshal(map[string]string{"command": command})
+	args, _ := jsonx.Marshal(map[string]string{"command": command})
 	resp := map[string]any{
 		"choices": []any{
 			map[string]any{
@@ -51,7 +51,7 @@ func toolReply(id, command string) string {
 		},
 		"usage": map[string]any{"prompt_tokens": 10, "completion_tokens": 5},
 	}
-	raw, _ := json.Marshal(resp)
+	raw, _ := jsonx.Marshal(resp)
 	return string(raw)
 }
 
@@ -65,7 +65,7 @@ func textReply(content string) string {
 		},
 		"usage": map[string]any{"prompt_tokens": 10, "completion_tokens": 5},
 	}
-	raw, _ := json.Marshal(resp)
+	raw, _ := jsonx.Marshal(resp)
 	return string(raw)
 }
 

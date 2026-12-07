@@ -28,15 +28,16 @@ type Runner struct {
 
 // Options is the CLI-facing bundle of batch knobs.
 type Options struct {
-	Source      string
-	Split       string
-	Filter      string
-	Slice       string
-	Shuffle     bool
+	Source       string
+	Split        string
+	Filter       string
+	FilterExpr   string
+	Slice        string
+	Shuffle      bool
 	RedoExisting bool
-	Workers     int
-	OutputDir   string
-	ExitFile    string
+	Workers      int
+	OutputDir    string
+	ExitFile     string
 }
 
 // Run loads, selects, then processes every instance.
@@ -47,7 +48,7 @@ func (r *Runner) Run(opts Options) error {
 	}
 	total := len(instances)
 
-	selected, err := dataset.Select(instances, opts.Filter, opts.Slice, opts.Shuffle)
+	selected, err := dataset.Select(instances, opts.Filter, opts.FilterExpr, opts.Slice, opts.Shuffle)
 	if err != nil {
 		return err
 	}
