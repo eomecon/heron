@@ -80,6 +80,7 @@ func runBench(cfg config.Config, f benchFlags) int {
 		Source:       f.subset,
 		Split:        f.split,
 		Filter:       f.filter,
+		FilterExpr:   f.filterExpr,
 		Slice:        f.slice,
 		Shuffle:      f.shuffle,
 		RedoExisting: f.redoExisting,
@@ -109,6 +110,8 @@ flags:
   -subset string   SWE-bench subset name or a JSONL/JSON path (default lite)
   -split string    dataset split (default dev)
   -filter string   regex on instance_id
+  -filter-expr string   expr-lang expression over instance fields
+                       (e.g. 'repo contains "django"')
   -slice string    slice of instances, e.g. 0:5
   -shuffle         shuffle before slicing (seeded)
   -redo-existing   rerun instances that already have a prediction

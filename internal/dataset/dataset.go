@@ -62,19 +62,29 @@ func (i Instance) ImageNameFor() string {
 }
 
 // Vars exposes the instance fields to prompt templates, so a config can use
-// {{instance_id}}, {{repo}}, {{problem_statement}} and so on.
+// {{instance_id}}, {{repo}}, {{problem_statement}} and so on. It is also the
+// environment for --filter-expr, so it carries every dataset field.
 func (i Instance) Vars() map[string]any {
 	return map[string]any{
-		"instance_id":       i.InstanceID,
-		"repo":              i.Repo,
-		"base_commit":       i.BaseCommit,
-		"problem_statement": i.ProblemStatement,
-		"version":           i.Version,
-		"hints_text":        i.HintsText,
+		"instance_id":              i.InstanceID,
+		"repo":                     i.Repo,
+		"base_commit":              i.BaseCommit,
+		"problem_statement":        i.ProblemStatement,
+		"patch":                    i.Patch,
+		"test_patch":               i.TestPatch,
+		"version":                  i.Version,
+		"environment_setup_commit": i.EnvironmentSetup,
+		"FAIL_TO_PASS":             i.FailToPass,
+		"PASS_TO_PASS":             i.PassToPass,
+		"hints_text":               i.HintsText,
+		"created_at":               i.CreatedAt,
+		"image_name":               i.ImageName,
+		"docker_image":             i.DockerImage,
+		// Lowercase aliases kept for templates written before the dataset
+		// field names were adopted.
+		"environment_setup": i.EnvironmentSetup,
 		"fail_to_pass":      i.FailToPass,
 		"pass_to_pass":      i.PassToPass,
-		"created_at":        i.CreatedAt,
-		"environment_setup": i.EnvironmentSetup,
 	}
 }
 
@@ -228,7 +238,11 @@ func Select(instances []Instance, filterSpec string, filterExpr string, sliceSpe
 
 	// Apply expr filter first (more flexible than regex)
 	if filterExpr != "" {
-		program, err := expr.Compile(filterExpr, expr.Env(map[string]any{}))
+		// The environment is dynamic: instances carry whatever fields the
+		// dataset has, keyed by their dataset names (repo, instance_id, ...).
+		// Undefined keys are allowed so a typo surfaces as "no match" rather
+		// than a compile error on an unknown field.
+		program, err := expr.Compile(filterExpr, expr.Env(map[string]any{}), expr.AllowUndefinedVariables())
 		if err != nil {
 			return nil, errors.New("bad --filter-expr: " + err.Error())
 		}

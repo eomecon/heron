@@ -1,13 +1,13 @@
 # heron
 
-mini-swe-agent v2 的 XGo 实现：一个 bash 工具，一个循环。
+mini-swe-agent v2 的 Go 实现：一个 bash 工具，一个循环。
 
 状态：M1–M4 完成。单任务、三种动作协议、两种传输、docker 沙箱、SWE-bench 批量跑分都已可用。
 
 ## 用法
 
 ```bash
-xgo build -o heron .
+go build -o heron .
 
 # 任务作为位置参数
 ./heron "修复失败的测试"
@@ -81,9 +81,23 @@ environment:
 ## 开发
 
 ```bash
-find . -name xgo_autogen.go -delete   # 改过 struct 后必做
-xgo go ./...                          # 全量类型检查
-xgo test ./internal/...
+make build        # 编译到 ./heron
+make test         # 单元测试
+make check        # 提交前：fmt-check + vet + test + lint
+make fmt          # 格式化
+```
+
+`make lint` 跑 golangci-lint。**golangci-lint 必须用与 `go.mod` 相同的 Go 版本构建**，否则它会拒绝加载配置：
+
+```
+Error: the Go language version (go1.26) used to build golangci-lint
+is lower than the targeted Go version (1.27)
+```
+
+官方预编译包固定用旧 Go，装一次源码版即可：
+
+```bash
+make lint-install
 ```
 
 ## 文档
@@ -115,6 +129,21 @@ runs/lite/
 `preds.json` 是累加写的：中途中断或分次跑，已完成的实例不会丢；重跑默认跳过已有预测，要重做加 `-redo-existing`。
 
 数据集来源支持三种：`-subset lite`（走 Hugging Face datasets-server，无需 Python）、`-subset ./inst.jsonl`（本地 JSONL）、`-subset ./inst.json`（JSON 数组）。实例字段（`instance_id`、`repo`、`base_commit`、`problem_statement` 等）可在配置模板里用 `{{field}}` 引用。
+
+### 选实例
+
+```bash
+# 正则匹配 instance_id
+./heron bench -subset lite -filter '^django__' "..."
+
+# expr 表达式，可用全部数据集字段（repo/instance_id/problem_statement/...）
+./heron bench -subset lite -filter-expr 'repo contains "django"' "..."
+
+# 两个过滤叠加：expr 先跑，正则再作用于剩下的
+./heron bench -subset lite -filter-expr 'repo contains "django"' -filter '^django__django-1' "..."
+```
+
+`-filter-expr` 用 [expr](https://expr-lang.org/) 语法。表达式里的字段名就是数据集字段名；写错字段名不会报错，只是不匹配任何实例（选出来是空的）。
 
 `-env local` 会在本机直接执行，只适合验证流程；真正跑分需要 docker，且首次拉取镜像较慢（`pull_timeout` 默认 300 秒）。
 

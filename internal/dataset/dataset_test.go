@@ -105,6 +105,73 @@ func TestSelectFilter(t *testing.T) {
 	}
 }
 
+// TestSelectExprFilter covers the expr-lang filter. It used to be dead: the
+// bench command parsed --filter-expr but never handed it to Select, so the
+// flag silently selected everything.
+func TestSelectExprFilter(t *testing.T) {
+	insts := []Instance{
+		{InstanceID: "django__django-1", Repo: "django/django", ProblemStatement: "fix a"},
+		{InstanceID: "flask__flask-2", Repo: "pallets/flask", ProblemStatement: "fix b"},
+		{InstanceID: "django__django-3", Repo: "django/django", ProblemStatement: "fix c"},
+	}
+
+	got, err := Select(insts, "", `repo contains "django"`, "", false)
+	if err != nil {
+		t.Fatalf("Select: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("expr filter kept %d instances, want 2", len(got))
+	}
+	for _, inst := range got {
+		if inst.Repo != "django/django" {
+			t.Fatalf("expr filter kept %q", inst.Repo)
+		}
+	}
+
+	// The expression can also read the instance id.
+	got, err = Select(insts, "", `instance_id startsWith "flask"`, "", false)
+	if err != nil {
+		t.Fatalf("Select: %v", err)
+	}
+	if len(got) != 1 || got[0].InstanceID != "flask__flask-2" {
+		t.Fatalf("instance_id filter: got %v", got)
+	}
+
+	// An unknown field matches nothing rather than erroring out, so a typo
+	// shows up as an empty selection instead of a crash.
+	got, err = Select(insts, "", `nosuchfield == "x"`, "", false)
+	if err != nil {
+		t.Fatalf("Select with an unknown field: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("unknown field matched %d instances, want 0", len(got))
+	}
+}
+
+// TestSelectExprFilterBeforeRegex pins the order: expr runs first, then the
+// regex filter applies to what is left.
+func TestSelectExprFilterBeforeRegex(t *testing.T) {
+	insts := []Instance{
+		{InstanceID: "django__django-1", Repo: "django/django"},
+		{InstanceID: "django__django-3", Repo: "django/django"},
+		{InstanceID: "flask__flask-2", Repo: "pallets/flask"},
+	}
+	got, err := Select(insts, "^django__django-3$", `repo contains "django"`, "", false)
+	if err != nil {
+		t.Fatalf("Select: %v", err)
+	}
+	if len(got) != 1 || got[0].InstanceID != "django__django-3" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// TestSelectBadExpr covers the compile error path.
+func TestSelectBadExpr(t *testing.T) {
+	if _, err := Select(mkIDs("a"), "", "repo contains", "", false); err == nil {
+		t.Fatal("expected an expr compile error")
+	}
+}
+
 func TestSelectSlice(t *testing.T) {
 	cases := []struct {
 		spec string
