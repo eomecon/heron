@@ -26,9 +26,9 @@ Agent ──query(messages)──▶ Model ──▶ 传输(chat/completions | r
 
 ```
 heron/
-├── main.xgo                    # CLI：任务、-c 叠加、-o 点号覆盖、-mode
+├── cmd/heron/main.go           # CLI：任务、-c 叠加、-o 点号覆盖、-mode
 ├── go.mod
-├── bench.xgo                   # heron bench 子命令：批量跑分的 flag 与入口
+├── cmd/heron/bench.go          # heron bench 子命令：批量跑分的 flag 与入口
 ├── scripts/
 │   └── verify-docker.sh        # 真 daemon 验证：容器生命周期、状态持久化、清理
 ├── config/
