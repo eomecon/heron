@@ -25,6 +25,24 @@ import (
 	"github.com/eomecon/heron/internal/prompt"
 )
 
+// Mode 决定动作执行前是否需要外部确认。只接受 ModeYolo 或 ModeConfirm，
+// 其它值（包括拼写错误、CLI 的 "human"）会被 Run 拒绝，不会静默退化成 yolo。
+type Mode string
+
+const (
+	// ModeYolo 直接执行动作，不询问（默认）。
+	ModeYolo Mode = "yolo"
+	// ModeConfirm 每个动作执行前调用 Options.Confirm，被拒绝则中止任务。
+	ModeConfirm Mode = "confirm"
+)
+
+// Action 是一次待执行的动作，供 Confirm 判断。
+type Action struct {
+	Kind   string // 动作类型，如 "shell"
+	Target string // 主要目标，如命令文本
+	Detail string // 其余可读细节（可为空）
+}
+
 // Task is one unit of work.
 type Task struct {
 	// Instruction is what the agent should do. Required.
@@ -103,6 +121,21 @@ type Options struct {
 	// OnEvent observes every message of the run, plus a final "done" event.
 	// nil disables events.
 	OnEvent func(Event)
+	// Mode decides whether actions run directly (ModeYolo, the default) or
+	// require external approval (ModeConfirm). An empty value is treated as
+	// ModeYolo for backward compatibility.
+	Mode Mode
+	// Confirm is called once per action when Mode is ModeConfirm. Returning
+	// false aborts the run with an error that names the rejected action.
+	// Returning a non-nil error aborts the run wrapping that error. Required
+	// when Mode is ModeConfirm; Run fails fast otherwise.
+	//
+	// The callback is invoked synchronously for each command in the batch:
+	// the task blocks until Confirm returns, so do not perform long-running
+	// interaction without a timeout. Action.Kind is always "shell" (the
+	// internal confirmation hook only handles shell commands); Action.Target
+	// is the command text.
+	Confirm func(ctx context.Context, a Action) (bool, error)
 }
 
 // Result is what a finished run returns.
@@ -159,20 +192,56 @@ func Run(ctx context.Context, t Task, o Options) (*Result, error) {
 		}, func(string) string { return "" })}
 	}
 
+	// Determine the agent mode: empty or ModeYolo → "yolo", ModeConfirm → "confirm".
+	// validate() already rejected ModeConfirm without a Confirm callback.
+	agentMode := "yolo"
+	if o.Mode == ModeConfirm {
+		agentMode = "confirm"
+	}
+
 	a := agent.New(agent.Settings{
 		SystemTemplate:       prompt.DefaultSystem,
 		InstanceTemplate:     prompt.DefaultInstance,
 		FormatErrorTemplate:  prompt.FormatErrorTemplate,
 		StepLimit:            o.MaxSteps,
 		MaxConsecutiveFmtErr: defaultMaxConsecutiveFmtErr,
-		// "yolo" is the non-interactive mode: no confirmation hook is
-		// installed, so nothing can block on a human.
-		Mode:           "yolo",
-		ActionProtocol: "toolcall",
+		Mode:                 agentMode,
+		// In the library, a rejected approval aborts the run instead of
+		// feeding the rejection back to the model (the CLI's behavior).
+		AbortOnConfirmReject: o.Mode == ModeConfirm,
+		ActionProtocol:       "toolcall",
 	}, ctxModel{ctx: ctx, Client: client}, env.NewLocal(t.Workdir, nil, defaultCommandTimeout))
 	if o.OnEvent != nil {
 		a.OnMessage = func(m msg.Message) {
 			o.OnEvent(Event{Kind: m.Role(), Detail: detailOf(m)})
+		}
+	}
+	// Wire the Confirm callback when Mode is ModeConfirm. The agent's Confirm
+	// takes a list of commands; the library's Confirm takes one Action at a
+	// time. The adapter calls the library's Confirm for each command and
+	// rejects the batch if any action is rejected or returns an error.
+	// rejectErr records why so Run can return a precise error naming the
+	// rejected action (or wrapping the callback's error).
+	var rejectErr error
+	if o.Mode == ModeConfirm && o.Confirm != nil {
+		a.Confirm = func(commands []string) (bool, string) {
+			for _, cmd := range commands {
+				action := Action{
+					Kind:   "shell",
+					Target: cmd,
+					Detail: "",
+				}
+				ok, err := o.Confirm(ctx, action)
+				if err != nil {
+					rejectErr = fmt.Errorf("heron: approval of action %q failed: %w", action.Target, err)
+					return false, rejectErr.Error()
+				}
+				if !ok {
+					rejectErr = fmt.Errorf("heron: action rejected: %s %q", action.Kind, action.Target)
+					return false, rejectErr.Error()
+				}
+			}
+			return true, ""
 		}
 	}
 
@@ -190,6 +259,11 @@ func Run(ctx context.Context, t Task, o Options) (*Result, error) {
 		if o.OnEvent != nil {
 			o.OnEvent(Event{Kind: "done", Detail: fmt.Sprintf(
 				"status=%s steps=%d cost=%.4f", status, a.NCalls, a.Cost)})
+		}
+		// A rejected approval is the cause of a failed run: return it verbatim
+		// so the error names the action (or wraps the callback's error).
+		if rejectErr != nil {
+			return nil, rejectErr
 		}
 		if status != statusSubmitted {
 			return nil, fmt.Errorf("heron: run ended with exit status %q after %d model call(s)", status, a.NCalls)
@@ -223,6 +297,20 @@ func validate(t Task, o Options) error {
 	}
 	if o.MaxSteps <= 0 {
 		problems = append(problems, fmt.Sprintf("Options.MaxSteps must be greater than 0, got %d", o.MaxSteps))
+	}
+	// ModeConfirm requires a Confirm callback; fail fast rather than silently
+	// degrading to yolo, which would execute actions without approval.
+	if o.Mode == ModeConfirm && o.Confirm == nil {
+		problems = append(problems, "Options.Mode is ModeConfirm but Options.Confirm is nil (ModeConfirm requires a Confirm callback to approve actions before execution)")
+	}
+	// Unknown Mode values are rejected: a misspelled Mode (e.g. "confrim") or
+	// a CLI-only value (e.g. "human") must not silently become yolo, which
+	// would execute actions without approval.
+	switch o.Mode {
+	case "", ModeYolo, ModeConfirm:
+		// ok
+	default:
+		problems = append(problems, fmt.Sprintf("Options.Mode must be \"\", %q or %q, got %q", ModeYolo, ModeConfirm, string(o.Mode)))
 	}
 	if len(problems) == 0 {
 		return nil

@@ -38,6 +38,11 @@ type Settings struct {
 	Mode                 string
 	WhitelistActions     []string
 	ConfirmExit          bool
+	// AbortOnConfirmReject makes a rejected Confirm stop the loop with a
+	// terminal ConfirmRejected exit (carrying the rejection reason) instead of
+	// handing the rejection back to the model. Default false keeps the CLI's
+	// existing behavior; the library sets it true for ModeConfirm.
+	AbortOnConfirmReject bool
 	// ActionProtocol is "toolcall" (default) or "text".
 	ActionProtocol string
 	// ActionPattern overrides the text-protocol regex.
@@ -210,6 +215,9 @@ func (a *Agent) executeActions(m msg.Message) error {
 	if a.shouldConfirm(commands, m.Role()) {
 		ok, note := a.Confirm(commands)
 		if !ok {
+			if a.cfg.AbortOnConfirmReject {
+				return flow.NewConfirmRejected(note)
+			}
 			return flow.NewUserInterruption("Commands not executed. The user rejected your commands with the following message: " + note)
 		}
 	}

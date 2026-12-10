@@ -29,6 +29,35 @@
 //
 //	res, err := heron.Run(ctx, task, heron.Options{Client: MyClient{}, MaxSteps: 20})
 //
+// # Approval mode
+//
+// By default, actions run without asking (ModeYolo). To require approval
+// before each action executes, set Mode to ModeConfirm and provide a Confirm
+// callback. The callback receives an Action describing what the agent wants
+// to do; returning false aborts the run with an error naming the rejected
+// action. ModeConfirm without a Confirm callback fails fast before any model
+// request is made.
+//
+// Mode only accepts ModeYolo or ModeConfirm; any other value (including
+// misspellings like "confrim" or CLI-only values like "human") is rejected
+// by Run, never silently treated as yolo.
+//
+// The Confirm callback is invoked synchronously for each command in the
+// batch: the task blocks until Confirm returns, so do not perform long-running
+// interaction without a timeout. Action.Kind is always "shell" (the internal
+// confirmation hook only handles shell commands); Action.Target is the command
+// text.
+//
+//	res, err := heron.Run(ctx, task, heron.Options{
+//	    Client:   myClient,
+//	    MaxSteps: 20,
+//	    Mode:     heron.ModeConfirm,
+//	    Confirm: func(ctx context.Context, a heron.Action) (bool, error) {
+//	        // a.Kind is "shell", a.Target is the command text
+//	        return askUser("Run %s?", a.Target)
+//	    },
+//	})
+//
 // # Wire contract for tool calls
 //
 // If the custom client's reply should trigger command execution, tool_calls
