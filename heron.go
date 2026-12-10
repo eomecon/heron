@@ -6,17 +6,20 @@
 // duplicated here. The CLI in cmd/heron does not use this package yet.
 //
 //	res, err := heron.Run(ctx, heron.Task{Instruction: "add a README", Workdir: dir},
-//	    heron.Options{Gateway: gw, Token: tok, Model: name, MaxSteps: 20})
+//	    heron.Options{Client: myClient, MaxSteps: 20})
 package heron
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/eomecon/heron/internal/action"
 	"github.com/eomecon/heron/internal/agent"
 	"github.com/eomecon/heron/internal/env"
+	"github.com/eomecon/heron/internal/jsonx"
 	"github.com/eomecon/heron/internal/model"
 	"github.com/eomecon/heron/internal/msg"
 	"github.com/eomecon/heron/internal/prompt"
@@ -31,11 +34,40 @@ type Task struct {
 	Workdir string
 }
 
+// Message is one model message: role and content plus any provider fields
+// such as tool_calls, passed through untouched.
+//
+// It is public, and a plain map, so that a Client can be written in another
+// module: Go forbids importing internal/ from outside this module, so a
+// signature that named internal/msg would leave Client implementable only in
+// here.
+//
+// A Client receives the conversation without heron's bookkeeping ("extra")
+// and replies in the shape an OpenAI-compatible provider uses. To run a
+// command, reply with top-level tool_calls; heron decodes them for the loop:
+//
+//	heron.Message{
+//		"role": "assistant",
+//		"tool_calls": []any{map[string]any{
+//			"id":   "call_1",
+//			"type": "function",
+//			"function": map[string]any{
+//				"name":      "bash",
+//				"arguments": `{"command":"ls"}`,
+//			},
+//		}},
+//	}
+//
+// A reply without tool_calls is a format error to the loop, which asks the
+// model again. Cost and usage are reported under "extra" as the built-in
+// clients do: heron.Message{"role": "assistant", "extra": map[string]any{"cost": 0.01}}.
+type Message map[string]any
+
 // Client is the transport contract: send one conversation, get one reply.
-// It is the Query half of internal/model's clients, so *model.Chat and
-// *model.Responses satisfy it as they are.
+// Implementations live in the caller's module; the default client wraps
+// internal/model's chat transport.
 type Client interface {
-	Query(msgs []msg.Message) (msg.Message, error)
+	Query(msgs []Message) (Message, error)
 }
 
 // Event is one observation handed to Options.OnEvent.
@@ -59,10 +91,11 @@ type Options struct {
 	// it as its bearer credential; nothing else reads it.
 	Token string
 	// Model is the model name the default client asks the gateway for, used
-	// only when Client is nil.
+	// only when Client is nil. Empty means "auto", the gateway's model that
+	// picks a route by itself.
 	Model string
-	// Client is the transport to use. nil means build the default client
-	// from Gateway, Token and Model.
+	// Client is the transport to use. When set, Gateway, Token and Model are
+	// all ignored; nil means build the default client from them.
 	Client Client
 	// MaxSteps caps the number of model calls. Must be greater than 0: a
 	// library run is never unbounded.
@@ -84,6 +117,9 @@ const (
 	// statusSubmitted is the exit status the loop reports when the agent
 	// submitted; every other status is a failure.
 	statusSubmitted = "Submitted"
+	// defaultModel is the gateway's model that routes by itself, used when
+	// Options.Model is empty.
+	defaultModel = "auto"
 	// defaultCommandTimeout bounds one bash command, like the CLI's default.
 	defaultCommandTimeout = 30 * time.Second
 	// defaultMaxConsecutiveFmtErr is how many unusable replies in a row end
@@ -112,11 +148,15 @@ func Run(ctx context.Context, t Task, o Options) (*Result, error) {
 	if client == nil {
 		// The gateway token is the only credential; no environment variable
 		// is consulted, so Options alone decides what the run can reach.
-		client = model.NewChat(model.Config{
-			Name:    o.Model,
+		name := o.Model
+		if name == "" {
+			name = defaultModel
+		}
+		client = chatClient{Chat: model.NewChat(model.Config{
+			Name:    name,
 			BaseURL: o.Gateway,
 			APIKey:  o.Token,
-		}, func(string) string { return "" })
+		}, func(string) string { return "" })}
 	}
 
 	a := agent.New(agent.Settings{
@@ -170,7 +210,6 @@ func validate(t Task, o Options) error {
 		for _, f := range []struct{ name, value string }{
 			{"Gateway", o.Gateway},
 			{"Token", o.Token},
-			{"Model", o.Model},
 		} {
 			if f.value == "" {
 				missing = append(missing, "Options."+f.name)
@@ -178,7 +217,7 @@ func validate(t Task, o Options) error {
 		}
 		if len(missing) > 0 {
 			problems = append(problems, fmt.Sprintf(
-				"Options.Client is nil and %s is empty, so there is no way to reach a model (inject Options.Client, or set Gateway, Token and Model)",
+				"Options.Client is nil and %s not set, so there is no way to reach a model (inject Options.Client, or set Gateway and Token)",
 				strings.Join(missing, ", ")))
 		}
 	}
@@ -189,6 +228,19 @@ func validate(t Task, o Options) error {
 		return nil
 	}
 	return fmt.Errorf("heron: invalid arguments: %s", strings.Join(problems, "; "))
+}
+
+// chatClient is the default transport: internal/model's chat client behind
+// the public Client shape. The embedding lifts Name and Serialize, so the
+// loop's templates and trajectory see what they see from the CLI.
+type chatClient struct {
+	*model.Chat
+}
+
+// Query forwards the conversation in the internal shape and publishes the reply.
+func (c chatClient) Query(msgs []Message) (Message, error) {
+	m, err := c.Chat.Query(toLoop(msgs))
+	return Message(m), err
 }
 
 // ctxModel adapts a Client to the loop's Model contract. The three methods
@@ -204,7 +256,11 @@ func (c ctxModel) Query(msgs []msg.Message) (msg.Message, error) {
 	if err := c.ctx.Err(); err != nil {
 		return nil, err
 	}
-	return c.Client.Query(msgs)
+	reply, err := c.Client.Query(toClient(msgs))
+	if err != nil {
+		return nil, err
+	}
+	return fromClientReply(reply)
 }
 
 // Name returns the wrapped client's model name when it has one, as
@@ -237,6 +293,57 @@ func (c ctxModel) Serialize() map[string]any {
 			"model_type": "heron.Client",
 		},
 	}
+}
+
+// toClient hands the conversation to a Client without heron's bookkeeping.
+// Message and msg.Message share the underlying map type, so the conversion
+// itself is free; the copy is the strip.
+func toClient(msgs []msg.Message) []Message {
+	out := make([]Message, len(msgs))
+	for i, m := range msgs {
+		out[i] = Message(m.Wire())
+	}
+	return out
+}
+
+// toLoop converts back. A slice of one named map type is not a slice of the
+// other, so the slice is rebuilt; the maps themselves are shared.
+func toLoop(msgs []Message) []msg.Message {
+	out := make([]msg.Message, len(msgs))
+	for i, m := range msgs {
+		out[i] = msg.Message(m)
+	}
+	return out
+}
+
+// fromClientReply turns a Client's reply into the loop's message. The loop's
+// parser reads tool calls typed under "extra"; a Client sends them the way a
+// provider does, top-level, so they are decoded once here. A reply that
+// already carries the typed form is passed through untouched.
+func fromClientReply(reply Message) (msg.Message, error) {
+	m := msg.Message(reply)
+	if m == nil {
+		return nil, errors.New("heron: Client returned a nil message")
+	}
+	if _, typed := m.Extra()["tool_calls"].([]action.ToolCall); typed {
+		return m, nil
+	}
+	raw := m["tool_calls"]
+	if raw == nil {
+		return m, nil
+	}
+	data, err := jsonx.Marshal(raw)
+	if err != nil {
+		return nil, fmt.Errorf("heron: Client returned tool_calls that cannot be encoded: %w", err)
+	}
+	var calls []action.ToolCall
+	if err := jsonx.Unmarshal(data, &calls); err != nil {
+		return nil, fmt.Errorf("heron: Client returned tool_calls outside the OpenAI wire shape (id and function{name, arguments as JSON text}): %w", err)
+	}
+	if len(calls) == 0 {
+		return m, nil
+	}
+	return m.WithExtra("tool_calls", calls), nil
 }
 
 // detailOf renders one message for Event.Detail, without the CLI's colors.
