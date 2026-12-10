@@ -22,7 +22,7 @@
 | WallTimeLimit | 从 config 读 | ❌ 缺失 |
 | MaxConsecutiveFmtErr | 从 config 读，回退到 3 | ❌ 缺失（Run 硬编码 3） |
 | OutputPath | 从 config 读 | ❌ 缺失 |
-| Mode | `confirm` / `human` / `yolo` | ❌ 缺失（Run 硬编码 `yolo`） |
+| Mode | `confirm` / `human` / `yolo` | **已加入 v0.0.2 计划**（yolo / confirm 两档，human 留 CLI） |
 | WhitelistActions | 从 config 读 | ❌ 缺失 |
 | ConfirmExit | 从 config 读 | ❌ 缺失 |
 | ActionProtocol | `toolcall` / `text` / `responses` | ❌ 缺失（Run 硬编码 `toolcall`） |
@@ -40,6 +40,13 @@
 - **MaxSteps** 已在 Options 里（叫 `MaxSteps`）。
 - **MaxCost** 和 **WallTime** 缺失。xylem 跑生产任务必须有成本和时间上限，否则一个失控的 agent 能烧掉几百美元或跑几天。
 - **结论**: v0.0.1 后第一次真实接入时加。加的时候是 MINOR（向后兼容，新字段有零值默认）。
+
+**Mode (yolo / confirm)**
+
+- 审批模式：动作执行前是否需要外部确认。这是 **库的能力**：xylem 生产环境要让审批人（工单、IM、人肉）在动作执行前介入，"加个字段" 表达不了这件事——Mode 提升成库的一等能力，由 `Options.Confirm` 回调承载确认逻辑。
+- **语义**: `ModeYolo`（默认，含空值）直接执行；`ModeConfirm` 每个动作执行前调用 `Options.Confirm(ctx, Action)`，被拒绝则中止任务并返回带动作内容的错误。
+- **fail-fast**: `ModeConfirm` 而 `Confirm == nil` 时，`Run` 在发起任何模型请求之前返回错误，不许静默退化成 yolo。
+- **结论**: 已加入 v0.0.2 计划。`human` 档（人直接输命令）不进库，那是 CLI 的交互形态；`ConfirmExit` 仍留 CLI。
 
 **Whitelist []string**
 
@@ -70,11 +77,11 @@
 
 ### 明确留在 CLI
 
-**Mode (confirm / human / yolo)**
+**Mode 的 human 档 (人直接输命令)**
 
-- 交互模式：是否要人工确认、是否要人工输入命令。这是 **CLI 的界面策略**，不是库的能力。
-- **理由**: 库只管"跑一个任务"，不管"怎么和人交互"。xylem 调库时永远是 yolo（非交互），confirm/human 是 CLI 独有的交互模式。
-- **实现**: CLI 在调 `heron.Run` 前自己处理 confirm/human 逻辑（比如先问用户再调 Run），或者干脆不调 Run 而继续用旧的 `buildAgent + a.Task` 路径。
+- 交互模式：由人工直接输入命令、不经过模型。这是 **CLI 的界面策略**，不是库的能力。
+- **理由**: 库只管"跑一个任务"，不管"人在终端里敲什么"。xylem 调库时永远是 yolo 或 confirm（非交互/审批回调），human 是 CLI 独有的交互形态。
+- **实现**: CLI 保留自己的 human 分支，不接入库的 Mode（库的 Mode 只支持 yolo / confirm）。
 
 **OutputPath**
 
@@ -133,9 +140,10 @@ type Result struct {
 ## 实施路径
 
 1. **v0.0.1**（当前）：用现有 API 打 tag。`cmd/heron/main.go` 不改，继续用 `buildAgent + a.Task`。
-2. **xylem 第一次接入**：xylem 调 `heron.Run`，发现需要 SystemTemplate。加 `Options.SystemTemplate string`，MINOR 版本（v0.1.0）。
-3. **xylem 跑生产任务**：发现需要成本上限。加 `Options.Limits{MaxCost, WallTime}`，MINOR 版本（v0.2.0）。
-4. **xylem 锁死 agent 行为**：发现需要白名单。加 `Options.Whitelist []string`，MINOR 版本（v0.3.0）。
+2. **v0.0.2（本切片 1c-3）**：把 `Mode`（yolo / confirm）提升进 `heron.Options`，由 `Options.Confirm` 回调承载审批。`human` 档留在 CLI。加 `Mode`、`Action` 两个导出类型和 `Options.Mode`/`Options.Confirm` 两个字段，均为向后兼容（零值 = yolo，老调用方零影响）。
+3. **xylem 第一次接入**：xylem 调 `heron.Run`，发现需要 SystemTemplate。加 `Options.SystemTemplate string`，MINOR 版本。
+4. **xylem 跑生产任务**：发现需要成本上限。加 `Options.Limits{MaxCost, WallTime}`，MINOR 版本。
+5. **xylem 锁死 agent 行为**：发现需要白名单。加 `Options.Whitelist []string`，MINOR 版本。
 
 每次加字段都是 MINOR，API 向后兼容，调用方不需要改代码。
 

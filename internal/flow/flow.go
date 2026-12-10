@@ -56,6 +56,18 @@ func (e *UserInterruption) Error() string {
 	return "interrupt agent flow"
 }
 
+// ConfirmRejected means an action was refused by the approval callback.
+// Unlike UserInterruption, it is terminal: the loop stops instead of handing
+// the rejection back to the model.
+type ConfirmRejected struct {
+	*InterruptAgentFlow
+}
+
+// Error gives the pointer type a direct error implementation.
+func (e *ConfirmRejected) Error() string {
+	return "interrupt agent flow"
+}
+
 // FormatError means the model output was unusable.
 type FormatError struct {
 	*InterruptAgentFlow
@@ -115,6 +127,13 @@ func NewUserInterruption(content string) error {
 	})}
 }
 
+// NewConfirmRejected reports that an action was refused by the approval
+// callback. It is terminal: the exit message stops the loop, and its content
+// carries the rejection reason (the rejected action or the callback's error).
+func NewConfirmRejected(content string) error {
+	return &ConfirmRejected{base(exitMessage("ConfirmRejected", content, map[string]any{"rejection": content}))}
+}
+
 // NewFormatError carries the corrective message sent back to the model.
 func NewFormatError(content string) error {
 	return &FormatError{base(map[string]any{
@@ -163,6 +182,10 @@ func MessagesOf(err error) []map[string]any {
 	var interruption *UserInterruption
 	if errors.As(err, &interruption) {
 		return interruption.Messages
+	}
+	var rejected *ConfirmRejected
+	if errors.As(err, &rejected) {
+		return rejected.Messages
 	}
 	var formatErr *FormatError
 	if errors.As(err, &formatErr) {
