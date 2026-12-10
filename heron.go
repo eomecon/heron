@@ -25,7 +25,8 @@ import (
 	"github.com/eomecon/heron/internal/prompt"
 )
 
-// Mode 决定动作执行前是否需要外部确认。
+// Mode 决定动作执行前是否需要外部确认。只接受 ModeYolo 或 ModeConfirm，
+// 其它值（包括拼写错误、CLI 的 "human"）会被 Run 拒绝，不会静默退化成 yolo。
 type Mode string
 
 const (
@@ -128,6 +129,12 @@ type Options struct {
 	// false aborts the run with an error that names the rejected action.
 	// Returning a non-nil error aborts the run wrapping that error. Required
 	// when Mode is ModeConfirm; Run fails fast otherwise.
+	//
+	// The callback is invoked synchronously for each command in the batch:
+	// the task blocks until Confirm returns, so do not perform long-running
+	// interaction without a timeout. Action.Kind is always "shell" (the
+	// internal confirmation hook only handles shell commands); Action.Target
+	// is the command text.
 	Confirm func(ctx context.Context, a Action) (bool, error)
 }
 
@@ -295,6 +302,15 @@ func validate(t Task, o Options) error {
 	// degrading to yolo, which would execute actions without approval.
 	if o.Mode == ModeConfirm && o.Confirm == nil {
 		problems = append(problems, "Options.Mode is ModeConfirm but Options.Confirm is nil (ModeConfirm requires a Confirm callback to approve actions before execution)")
+	}
+	// Unknown Mode values are rejected: a misspelled Mode (e.g. "confrim") or
+	// a CLI-only value (e.g. "human") must not silently become yolo, which
+	// would execute actions without approval.
+	switch o.Mode {
+	case "", ModeYolo, ModeConfirm:
+		// ok
+	default:
+		problems = append(problems, fmt.Sprintf("Options.Mode must be \"\", %q or %q, got %q", ModeYolo, ModeConfirm, string(o.Mode)))
 	}
 	if len(problems) == 0 {
 		return nil

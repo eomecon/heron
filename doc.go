@@ -38,6 +38,16 @@
 // action. ModeConfirm without a Confirm callback fails fast before any model
 // request is made.
 //
+// Mode only accepts ModeYolo or ModeConfirm; any other value (including
+// misspellings like "confrim" or CLI-only values like "human") is rejected
+// by Run, never silently treated as yolo.
+//
+// The Confirm callback is invoked synchronously for each command in the
+// batch: the task blocks until Confirm returns, so do not perform long-running
+// interaction without a timeout. Action.Kind is always "shell" (the internal
+// confirmation hook only handles shell commands); Action.Target is the command
+// text.
+//
 //	res, err := heron.Run(ctx, task, heron.Options{
 //	    Client:   myClient,
 //	    MaxSteps: 20,

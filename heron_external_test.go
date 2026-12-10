@@ -231,3 +231,28 @@ func TestModeConfirmWithoutConfirmFailsFast(t *testing.T) {
 		t.Errorf("client was called %d time(s), want 0 (fail-fast before any model request)", client.calls)
 	}
 }
+
+// TestUnknownModeValueRejected proves that a misspelled Mode (or any value
+// other than "" / ModeYolo / ModeConfirm) is rejected before any model
+// request is made. This prevents the silent degradation to yolo that would
+// execute actions without approval.
+func TestUnknownModeValueRejected(t *testing.T) {
+	client := &countingClient{}
+
+	_, err := heron.Run(context.Background(),
+		heron.Task{Instruction: "leave a note in the workdir", Workdir: t.TempDir()},
+		heron.Options{
+			Client:   client,
+			MaxSteps: 5,
+			Mode:     "confrim", // misspelled
+		})
+	if err == nil {
+		t.Fatal("Run returned nil error, want rejection of unknown Mode value")
+	}
+	if !strings.Contains(err.Error(), "confrim") {
+		t.Errorf("error = %q, want it to mention the invalid Mode value", err)
+	}
+	if client.calls != 0 {
+		t.Errorf("client was called %d time(s), want 0 (unknown Mode must not reach the model)", client.calls)
+	}
+}
