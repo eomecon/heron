@@ -18,7 +18,7 @@ all: check
 
 ## build: 编译二进制到 ./heron
 build:
-	$(GO) build -o $(BIN) .
+	$(GO) build -o $(BIN) ./cmd/heron
 
 ## test: 跑全部单元测试
 test:

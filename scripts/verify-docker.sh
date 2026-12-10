@@ -50,7 +50,7 @@ pass "xgo present"
 
 echo
 echo "== build =="
-if ! (cd "$REPO_ROOT" && find . -name xgo_autogen.go -delete && xgo build -o "$BIN" . >/dev/null 2>&1); then
+if ! (cd "$REPO_ROOT" && find . -name xgo_autogen.go -delete && xgo build -o "$BIN" ./cmd/heron >/dev/null 2>&1); then
   echo "build failed; run 'xgo go ./...' in $REPO_ROOT to see why" >&2
   exit 2
 fi
