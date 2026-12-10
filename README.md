@@ -7,7 +7,7 @@ mini-swe-agent v2 的 Go 实现：一个 bash 工具，一个循环。
 ## 用法
 
 ```bash
-go build -o heron .
+go build -o heron ./cmd/heron
 
 # 任务作为位置参数
 ./heron "修复失败的测试"
