@@ -43,7 +43,7 @@ find . -name xgo_autogen.go -delete && xgo build ./...
 open /src/build: no such file or directory
 ```
 
-`xgo go build` 把 `build` 当包路径。全量检查用 `xgo go ./...`，出产物用 `xgo build -o out .`。
+`xgo go build` 把 `build` 当包路径。全量检查用 `xgo go ./...`，出产物用 `xgo build -o out ./cmd/heron`。
 
 ### 2.4 cobra Classfile 的 `flag:` 只认四种类型
 
