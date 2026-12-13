@@ -185,6 +185,10 @@ make check   # 提交前：fmt-check + vet + test + lint
 - [库与 CLI 的职责边界](docs/library-gap.md)：`Options` 还缺什么、为什么
 - [XGo 笔记](docs/xgo-notes.md)：语言相关的探针与结论
 
+## AI 辅助说明
+
+本项目由 AI 辅助开发（代码、文档、测试）。使用时请自行检查与验证，AI 生成内容可能存在错误或不完整。
+
 ## License
 
 [MIT](LICENSE)
