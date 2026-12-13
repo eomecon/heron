@@ -1,16 +1,16 @@
 # heron
 
-模型每轮发一条 bash 命令，heron 执行并把输出回灌，直到任务提交或触到限额。可以当命令行工具用，也可以作为 Go 库嵌进自己的程序；附带 SWE-bench 批量跑分。
+The model sends one bash command per turn; heron runs it and feeds the output back until the task is submitted or a limit is hit. Use it as a command-line tool or embed the loop as a Go library; SWE-bench batch runs included.
 
 [![go 1.27](https://img.shields.io/badge/go-1.27-00ADD8?style=flat-square)](go.mod)
 [![license MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-[English](README.en.md)
+[中文](README.md)
 
-[作为命令行工具](#命令行工具) · [作为 Go 库](#作为-go-库) · [批量跑分](#swe-bench-批量跑分) · [配置](config/mini.yaml) · [文档](#文档)
+[CLI](#cli) · [Go library](#go-library) · [Batch runs](#swe-bench-batch-runs) · [Config](config/mini.yaml) · [Docs](#docs)
 
 ```console
-$ heron -c config/mini.yaml -print-config "修复失败的测试"
-task: 修复失败的测试
+$ heron -c config/mini.yaml -print-config "fix the failing test"
+task: fix the failing test
 agent.step_limit: 0
 agent.cost_limit: 3.00
 agent.mode: confirm
@@ -24,83 +24,83 @@ model.temperature: 0
 environment.timeout: 30
 ```
 
-语义对齐 [mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent) v2：Agent 只做循环，动作解析与观察格式化在 Model 侧；轨迹格式 `mini-swe-agent-1.1`，可直接用上游 inspector 打开。运行时不依赖 Python。
+Semantics follow [mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent) v2: the Agent only owns the loop; action parsing and observation formatting live in the Model layer. Trajectories are written in `mini-swe-agent-1.1`, which the upstream inspector opens directly. No Python runtime.
 
-## 安装
+## Install
 
-命令行工具（Go 1.27+，需要可用的 `bash`）：
+CLI (Go 1.27+, working `bash`):
 
 ```bash
 go install github.com/eomecon/heron/cmd/heron@latest
 ```
 
-作为库引用：
+As a library:
 
 ```bash
 go get github.com/eomecon/heron
 ```
 
-从源码构建 CLI：
+Build the CLI from source:
 
 ```bash
 git clone https://github.com/eomecon/heron && cd heron
-make build      # 产出 ./heron
+make build      # produces ./heron
 ```
 
-## 命令行工具
+## CLI
 
-密钥只从环境变量读取，不写进配置文件：
+Keys come from environment variables only, never from the config file:
 
 ```bash
 export DEEPSEEK_API_KEY=...
 
-# 任务作为位置参数；confirm 模式下每条命令执行前问一次
-heron -c config/mini.yaml "修复 pkg/parser 里失败的测试"
+# Task as a positional argument; confirm mode asks before every command
+heron -c config/mini.yaml "fix the failing test in pkg/parser"
 
-# 多配置叠加，后者覆盖前者
-heron -c config/mini.yaml -c config/local.yaml "任务"
+# Stack configs, later files win
+heron -c config/mini.yaml -c config/local.yaml "task"
 
-# 点号覆盖单项
-heron -c config/mini.yaml -o model.temperature=0.5 -o agent.step_limit=20 "任务"
+# Dotted overrides for single keys
+heron -c config/mini.yaml -o model.temperature=0.5 -o agent.step_limit=20 "task"
 ```
 
-`config/mini.yaml` 指向 DeepSeek；换任意 OpenAI 兼容端点只需改 `model.base_url`、`model.name` 和 `model.api_key_env`。`confirm` 模式回车放行一条命令，输入文字则拒绝并把文字回给模型；`whitelist_actions` 命中的命令（默认 `ls`、`cat *`、`git status`、`git diff*`、`pwd`）不问。
+`config/mini.yaml` points at DeepSeek; switching to any OpenAI-compatible endpoint means changing `model.base_url`, `model.name` and `model.api_key_env`. In `confirm` mode Enter approves one command; typing text rejects it and sends the text back to the model. Commands matching `whitelist_actions` (default `ls`, `cat *`, `git status`, `git diff*`, `pwd`) are never asked about.
 
-### 三种模式
+### Modes
 
-| 模式 | 行为 |
+| Mode | Behavior |
 |---|---|
-| `confirm`（默认） | 每条命令执行前问一次，回车确认，输入文字则拒绝并把文字回给模型 |
-| `yolo` | 不询问，直接执行 |
-| `human` | 由人敲命令，不查模型；空行退出 |
+| `confirm` (default) | Ask before every command: Enter approves, text rejects and goes back to the model |
+| `yolo` | Run without asking |
+| `human` | You type the commands; the model is not called; empty line exits |
 
-`confirm` 和 `human` 需要终端；没有终端时直接退出，不会静默执行。
+`confirm` and `human` need a terminal; without one heron exits instead of running silently.
 
-### 动作协议
+### Action protocols
 
-| 协议 | 参数 | 说明 |
+| Protocol | Flag | Behavior |
 |---|---|---|
-| `toolcall`（默认） | `-protocol toolcall` | 原生 function calling，模型返回 `tool_calls` |
-| `text` | `-protocol text` | 模型返回 ` ```mswea_bash_command ` 围栏块，正则抓取 |
-| `responses` | `-protocol responses` | OpenAI Responses API，`function_call` 项 + 扁平工具 schema |
+| `toolcall` (default) | `-protocol toolcall` | Native function calling; the model returns `tool_calls` |
+| `text` | `-protocol text` | The model replies with one ` ```mswea_bash_command ` fenced block, captured by regex |
+| `responses` | `-protocol responses` | OpenAI Responses API: `function_call` items plus a flat tool schema |
 
-`text` 协议要求回复里恰好一个围栏块，零个或多个都算格式错误，会回灌纠正文案；连续格式错误超过 `agent.max_consecutive_format_errors` 即终止。自定义正则用 `-pattern` 或 `agent.action_pattern`。`responses` 自动切到 `/responses` 端点，也可用 `-o model.transport=responses` 单独指定传输、不动动作协议。
+The `text` protocol requires exactly one fenced block; zero or several count as format errors and are answered with a correction prompt. Exceeding `agent.max_consecutive_format_errors` ends the run. Custom regexes go in `-pattern` or `agent.action_pattern`. `responses` switches to the `/responses` endpoint automatically; `-o model.transport=responses` changes the transport alone.
 
-### 限额与轨迹
+### Limits and trajectories
 
-| 配置项 | 含义 |
+| Key | Meaning |
 |---|---|
-| `agent.step_limit` | 最多几步，`0` 不限（`bench` 配置默认 250） |
-| `agent.cost_limit` | 花费上限，USD；由 `model.price_input` / `price_output`（USD / 1M tokens）累加 |
-| `agent.wall_time_limit_seconds` | 墙钟上限，`0` 不限 |
-| `agent.output_path` | 轨迹写入路径；每轮覆盖写，`info` 里带 `exit_status`、`submission`、`model_stats` |
+| `agent.step_limit` | Maximum steps, `0` = unlimited (the `bench` config defaults to 250) |
+| `agent.cost_limit` | Spend cap in USD, accumulated from `model.price_input` / `price_output` (USD per 1M tokens) |
+| `agent.wall_time_limit_seconds` | Wall-clock cap, `0` = unlimited |
+| `agent.output_path` | Trajectory path; rewritten every turn, with `exit_status`, `submission` and `model_stats` under `info` |
 
-## 作为 Go 库
+## Go library
 
-`heron.Run` 把整个循环收进一次调用，默认客户端走任意 OpenAI 兼容网关；网关地址与设备令牌进 `Options`，厂商密钥留在网关侧。
+`heron.Run` wraps the whole loop in one call. The default client talks to any OpenAI-compatible gateway: the gateway address and device token go in `Options`, and vendor keys stay on the gateway side.
 
 ```go
-res, err := heron.Run(ctx, heron.Task{Instruction: "修复失败的测试"},
+res, err := heron.Run(ctx, heron.Task{Instruction: "fix the failing test"},
     heron.Options{
         Gateway:  "https://gw.example.com/v1",
         Token:    "device-token",
@@ -109,85 +109,85 @@ res, err := heron.Run(ctx, heron.Task{Instruction: "修复失败的测试"},
     })
 ```
 
-- 换模型：`Options.Model`；想完全自管模型调用：实现 `Client` 接口（`Query([]Message) (Message, error)`）传给 `Options.Client`，此时 `Gateway` / `Token` / `Model` 都被忽略。
-- 要人确认每条命令：`Mode: heron.ModeConfirm` 配 `Confirm` 回调（`Action.Kind` 固定 `shell`，`Action.Target` 是命令文本）；只写了 `ModeConfirm` 没给回调会在发请求前直接报错，不会静默降级成 yolo。
-- 自定义客户端要靠 `tool_calls` 触发执行时，必须放在返回 `Message` 的顶层并按 OpenAI 形状给出，`arguments` 是 JSON 字符串。完整契约见[包文档](https://pkg.go.dev/github.com/eomecon/heron)。
+- Different model: `Options.Model`. Full control over model calls: implement the `Client` interface (`Query([]Message) (Message, error)`) and pass it as `Options.Client`; `Gateway`, `Token` and `Model` are then ignored.
+- Approval per command: `Mode: heron.ModeConfirm` plus a `Confirm` callback (`Action.Kind` is always `shell`, `Action.Target` is the command text). `ModeConfirm` without a callback fails before any request, never silently falling back to yolo.
+- For a custom client to trigger execution, `tool_calls` must sit at the top level of the returned `Message` in OpenAI shape, with `arguments` as a JSON string. Full contract in the [package docs](https://pkg.go.dev/github.com/eomecon/heron).
 
-可运行的例子：[examples/run](examples/run/main.go)。
+Runnable example: [examples/run](examples/run/main.go).
 
-## SWE-bench 批量跑分
+## SWE-bench batch runs
 
 ```bash
-# 拉取 Lite 前 5 条，在 docker 沙箱里跑，2 并发
+# First 5 Lite instances, in docker sandboxes, 2 workers
 export DEEPSEEK_API_KEY=...
 heron bench -c config/swebench.yaml -subset lite -slice 0:5 -env docker -w 2 -out runs/lite
 ```
 
-产物：
+Output layout:
 
 ```
 runs/lite/
-├── preds.json                       # SWE-bench harness 直接读的预测
-├── exit_statuses.json               # 每个结束状态的计数与实例列表
+├── preds.json                       # predictions, read directly by the SWE-bench harness
+├── exit_statuses.json               # counts and instance lists per exit status
 └── <instance_id>/
-    └── <instance_id>.traj.json      # 单实例完整轨迹
+    └── <instance_id>.traj.json      # full trajectory for that instance
 ```
 
-`preds.json` 是累加写的：中途中断或分次跑，已完成的实例不会丢；重跑默认跳过已有预测，要重做加 `-redo-existing`。
+`preds.json` is appended to: an interrupted or split run keeps every finished instance. Reruns skip instances that already have a prediction; add `-redo-existing` to redo them.
 
-数据集来源三种：`-subset lite`（Hugging Face datasets-server，无需 Python）、`-subset ./inst.jsonl`、`-subset ./inst.json`。实例字段（`instance_id`、`repo`、`base_commit`、`problem_statement` 等）可在配置模板里用 `{{field}}` 引用。
+Datasets come from three places: `-subset lite` (Hugging Face datasets-server, no Python needed), `-subset ./inst.jsonl`, or `-subset ./inst.json`. Instance fields (`instance_id`, `repo`, `base_commit`, `problem_statement`, …) can be referenced as `{{field}}` in the config templates.
 
-### 选实例
+### Selecting instances
 
 ```bash
-# 正则匹配 instance_id
+# Regex on instance_id
 heron bench -subset lite -filter '^django__'
 
-# expr 表达式，可用全部数据集字段；字段名写错只是选不出实例，不报错
+# expr expression over all dataset fields; a misspelled field selects nothing instead of failing
 heron bench -subset lite -filter-expr 'repo contains "django"'
 
-# 两个叠加：expr 先跑，正则再作用于剩下的
+# Both: expr runs first, the regex applies to what is left
 heron bench -subset lite -filter-expr 'repo contains "django"' -filter '^django__django-1'
 ```
 
-### docker 沙箱
+### Docker sandbox
 
-一实例一容器：`docker run -d` 起、每条命令 `docker exec`、实例结束删除。镜像名默认按 SWE-bench 约定从 instance id 推导（`__` → `_1776_`），数据集带 `image_name` 字段时以它为准。首次拉镜像较慢，`environment.pull_timeout` 默认 300 秒；`forward_env` 只转发宿主上确实存在的变量。`-env local` 在本机直接执行，只适合验证流程。
+One container per instance: `docker run -d` to start it, `docker exec` per command, removed when the instance ends. Image names are derived from the instance id by the SWE-bench convention (`__` → `_1776_`) unless the dataset carries an `image_name`. The first pull is slow; `environment.pull_timeout` defaults to 300 seconds. `forward_env` only forwards variables that exist on the host. `-env local` runs commands directly on the host and is meant for checking the flow, not for scoring.
 
-单元测试用假 `docker` 二进制只验证 argv；要碰真 daemon 用这个脚本，它检查容器能起、退出码透传、stderr 合并、跨 exec 的状态与文件修改保留、提交标记识别、cwd 生效、退出后容器被删除：
-
-```bash
-./scripts/verify-docker.sh              # busybox，约 4MB
-./scripts/verify-docker.sh alpine:3.20  # 任意带 sh 的镜像
-```
-
-## 不做的事
-
-- 只有 bash 一种工具：没有内置文件编辑、搜索工具，没有 MCP。
-- 没有 Web UI，没有多 agent 编排。
-- 不做模型适配层（不用 litellm）：只要求 OpenAI 兼容的 chat/completions 或 responses 接口。
-- 不内置评分：`preds.json` 交给 SWE-bench 官方 harness。
-- `-env local` 没有隔离，不是跑分环境。
-
-## 开发
+Unit tests use a fake `docker` binary and only check argv. This script exercises a real daemon: container starts, exit codes propagate, stderr is merged, state and file changes survive across execs, the submit marker is recognized, cwd takes effect, and the container is removed afterwards:
 
 ```bash
-make build   # 编译到 ./heron
-make test    # 单元测试
-make check   # 提交前：fmt-check + vet + test + lint
+./scripts/verify-docker.sh              # busybox, about 4MB
+./scripts/verify-docker.sh alpine:3.20  # any image with sh
 ```
 
-`make lint` 要求 golangci-lint 与 `go.mod` 的 Go 版本一致，官方预编译包固定用旧 Go，装一次源码版：`make lint-install`。
+## Non-goals
 
-## 文档
+- Bash is the only tool: no built-in file editor, search tool or MCP.
+- No web UI and no multi-agent orchestration.
+- No model adapter layer (no litellm): an OpenAI-compatible chat/completions or responses endpoint is required.
+- No scoring: `preds.json` is handed to the official SWE-bench harness.
+- `-env local` provides no isolation and is not a scoring environment.
 
-- [实现计划](docs/plan.md)：上游 v2 的结构与本仓库的对应关系、各包职责
-- [库与 CLI 的职责边界](docs/library-gap.md)：`Options` 还缺什么、为什么
-- [XGo 笔记](docs/xgo-notes.md)：语言相关的探针与结论
+## Development
 
-## AI 辅助说明
+```bash
+make build   # build to ./heron
+make test    # unit tests
+make check   # pre-commit: fmt-check + vet + test + lint
+```
 
-本项目由 AI 辅助开发（代码、文档、测试）。使用时请自行检查与验证，AI 生成内容可能存在错误或不完整。
+`make lint` requires golangci-lint built with the same Go version as `go.mod`; official binaries are pinned to an older Go, so install the source build once: `make lint-install`.
+
+## Docs
+
+- [Implementation plan](docs/plan.md): upstream v2 structure mapped onto this repo, responsibilities per package
+- [Library vs CLI boundary](docs/library-gap.md): what `Options` still lacks and why
+- [XGo notes](docs/xgo-notes.md): language-related probes and findings
+
+## AI Assistance Notice
+
+This project is developed with AI assistance (code, documentation, tests). Please verify and validate on your own when using it. AI-generated content may contain errors or be incomplete.
 
 ## License
 
