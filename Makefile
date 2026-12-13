@@ -55,3 +55,6 @@ check: fmt-check vet test lint
 clean:
 	rm -f $(BIN)
 	rm -rf runs/
+
+readme:
+	python3 scripts/readme.py

@@ -1,10 +1,13 @@
 # heron
 
-模型每轮发一条 bash 命令，heron 执行并把输出回灌，直到任务提交或触到限额。可以当命令行工具用，也可以作为 Go 库嵌进自己的程序；附带 SWE-bench 批量跑分。
+<p align="right">
+  <strong>简体中文</strong> | <a href="README.md">English</a>
+</p>
 
 [![go 1.27](https://img.shields.io/badge/go-1.27-00ADD8?style=flat-square)](go.mod)
 [![license MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-[English](README.en.md)
+
+模型每轮发一条 bash 命令，heron 执行并把输出回灌，直到任务提交或触到限额。可以当命令行工具用，也可以作为 Go 库嵌进自己的程序；附带 SWE-bench 批量跑分。
 
 [作为命令行工具](#命令行工具) · [作为 Go 库](#作为-go-库) · [批量跑分](#swe-bench-批量跑分) · [配置](config/mini.yaml) · [文档](#文档)
 
@@ -43,7 +46,7 @@ go get github.com/eomecon/heron
 从源码构建 CLI：
 
 ```bash
-git clone https://github.com/eomecon/heron && cd heron
+git clone https://github.com/eomecon/heron.git && cd heron
 make build      # 产出 ./heron
 ```
 

@@ -1,10 +1,13 @@
 # heron
 
+<p align="right">
+  <a href="README.zh-CN.md">简体中文</a> | <strong>English</strong>
+</p>
+
 The model sends one bash command per turn; heron runs it and feeds the output back until the task is submitted or a limit is hit. Use it as a command-line tool or embed the loop as a Go library; SWE-bench batch runs included.
 
 [![go 1.27](https://img.shields.io/badge/go-1.27-00ADD8?style=flat-square)](go.mod)
 [![license MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-[中文](README.md)
 
 [CLI](#cli) · [Go library](#go-library) · [Batch runs](#swe-bench-batch-runs) · [Config](config/mini.yaml) · [Docs](#docs)
 
@@ -43,7 +46,7 @@ go get github.com/eomecon/heron
 Build the CLI from source:
 
 ```bash
-git clone https://github.com/eomecon/heron && cd heron
+git clone https://github.com/eomecon/heron.git && cd heron
 make build      # produces ./heron
 ```
 

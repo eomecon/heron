@@ -1,0 +1,17 @@
+{
+  "label": "gitcode",
+  "forbid_cross": true,
+  "outputs": [
+    {
+      "src": "zh",
+      "file": "docs/readme/out/gitcode/README.md",
+      "lang_switch": ""
+    }
+  ],
+  "vars": {
+    "repo_url": "https://gitcode.com/eomecon/heron",
+    "clone_url": "https://gitcode.com/eomecon/heron.git",
+    "owner_url": "https://gitcode.com/eomecon",
+    "badges": "[![go 1.27](https://img.shields.io/badge/go-1.27-00ADD8?style=flat-square)](go.mod)\n[![license MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)"
+  }
+}

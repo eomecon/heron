@@ -1,0 +1,17 @@
+{
+  "label": "gitee",
+  "forbid_cross": true,
+  "outputs": [
+    {
+      "src": "zh",
+      "file": "docs/readme/out/gitee/README.osc.md",
+      "lang_switch": ""
+    }
+  ],
+  "vars": {
+    "repo_url": "https://gitee.com/eomecon/heron",
+    "clone_url": "https://gitee.com/eomecon/heron.git",
+    "owner_url": "https://gitee.com/eomecon",
+    "badges": "[![star](https://gitee.com/eomecon/heron/badge/star.svg?theme=dark)](https://gitee.com/eomecon/heron/stargazers)\n[![go 1.27](https://img.shields.io/badge/go-1.27-00ADD8?style=flat-square)](go.mod)\n[![license MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)"
+  }
+}
