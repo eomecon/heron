@@ -185,6 +185,10 @@ make check   # pre-commit: fmt-check + vet + test + lint
 - [Library vs CLI boundary](docs/library-gap.md): what `Options` still lacks and why
 - [XGo notes](docs/xgo-notes.md): language-related probes and findings
 
+## AI Assistance Notice
+
+This project is developed with AI assistance (code, documentation, tests). Please verify and validate on your own when using it. AI-generated content may contain errors or be incomplete.
+
 ## License
 
 [MIT](LICENSE)
